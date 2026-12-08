@@ -1,27 +1,88 @@
-# Bioreactor Dynamic Simulation & Control Framework
+# Bioreactor Dynamic Simulation & Physical Equations
 
-This repository/notebook (`sf_bioc_with_guide.ipynb`) models a 7-state continuous/fed-batch bioreactor system using piecewise numerical integration (`scipy.integrate.solve_ivp`) with a built-in measurement time delay (`T_DELAY = 3` hours) and a 1-hour control interval (`T_POINT = 100` samples per hour).
+This document summarizes the mathematical model, operating inputs, state variables, and software architecture used in `sf_bioc_with_guide.ipynb` to simulate a 7-state continuous/fed-batch bioreactor over 1,000 hours with a 3-hour measurement time delay (`T_DELAY = 3` hours) and a 1-hour control interval (`T_POINT = 100` samples/hour).
 
 ---
 
-## System Overview
+## 1. Operating Inputs & State Variables
 
-The bioreactor tracks 7 state variables:
-1. $V$ — Liquid volume
-2. $c_X$ — Biomass concentration
-3. $c_P$ — Product concentration
-4. $c_S$ — Substrate concentration
-5. $c_{O_2}$ — Dissolved oxygen concentration
-6. $T$ — Reactor temperature
-7. $T_{ag}$ — Cooling jacket / agitator temperature
+### External Operating Inputs (Manipulated & Disturbance Variables)
+These 5 inputs enter `model()` at every time $t$ (either as continuous callable functions of $t$ or as 100-point arrays over `[i, i+1]`):
 
-These states are driven by 5 operating inputs (disturbances or manipulated variables):
-* $F_i$ — Inlet flow rate
-* $F_e$ — Outlet (effluent) flow rate
-* $T_{in}$ — Inlet feed temperature
-* $c_{S,in}$ — Inlet substrate concentration
-* $F_{ag}$ — Cooling/agitator flow rate
+| Symbol | Code Variable | Physical Meaning | Nominal Value |
+| :--- | :--- | :--- | :--- |
+| $F_i$ | `Fi` | Inlet feed volumetric flow rate ($\text{L/h}$) | $51$ (steps to $61$ at $t = 100$) |
+| $F_e$ | `Fe` | Outlet effluent volumetric flow rate ($\text{L/h}$) | $51$ |
+| $T_{in}$ | `T_in` | Inlet feed temperature ($^\circ\text{C}$) | $25$ |
+| $c_{S,in}$ | `cS_in` | Inlet substrate concentration ($\text{g/L}$) | $60$ |
+| $F_{ag}$ | `Fag` | Cooling jacket water flow rate ($\text{L/h}$) | $18$ |
 
+### State Variables (`vars`)
+The 7 state variables integrated over time by `scipy.integrate.solve_ivp`:
+
+| Symbol | Code Variable | Physical Meaning | Initial Steady State (`x0`) |
+| :--- | :--- | :--- | :--- |
+| $V$ | `V` | Reactor liquid volume ($\text{L}$) | $1000$ |
+| $c_X$ | `cX` | Biomass (cell) concentration ($\text{g/L}$) | $0.904677$ |
+| $c_P$ | `cP` | Product concentration ($\text{g/L}$) | $12.515241$ |
+| $c_S$ | `cS` | Substrate concentration ($\text{g/L}$) | $29.738924$ |
+| $c_{O2}$ | `cO2` | Dissolved oxygen concentration ($\text{mg/L}$) | $3.106953$ |
+| $T$ | `T` | Reactor broth temperature ($^\circ\text{C}$) | $29.573212$ |
+| $T_{ag}$ | `Tag` | Cooling jacket temperature ($^\circ\text{C}$) | $27.053939$ |
+
+---
+
+## 2. Intermediate Physical & Kinetic Equations
+
+Before evaluating the state derivatives, `model()` computes temperature-dependent solubility, ionic salting-out effects, oxygen transfer, and kinetic rates:
+
+### A. Pure-Water Oxygen Solubility ($c_{0,st}$)
+Empirical polynomial correlation for dissolved oxygen saturation in pure water ($\text{mg/L}$) as a function of reactor temperature $T$ ($^\circ\text{C}$):
+$$c_{0,st} = 14.16 - 0.3943\,T + 0.007714\,T^2 - 0.0000646\,T^3$$
+
+### B. Ionic Strength ($I_i$) & Salting-Out Oxygen Saturation ($c_{st}$)
+Dissolved salt masses ($m_{\text{NaCl}} = 500\text{ g}$, $m_{\text{CaCO}_3} = 100\text{ g}$, $m_{\text{MgCl}_2} = 100\text{ g}$) and fixed $\text{pH} = 6$ determine ion concentrations ($\text{g}_{\text{ion}}/\text{L}$):
+$$c_{\text{Na}} = \frac{m_{\text{NaCl}}}{M_{\text{NaCl}}} \frac{M_{\text{Na}}}{V}, \quad c_{\text{Ca}} = \frac{m_{\text{CaCO}_3}}{M_{\text{CaCO}_3}} \frac{M_{\text{Ca}}}{V}, \quad c_{\text{Mg}} = \frac{m_{\text{MgCl}_2}}{M_{\text{MgCl}_2}} \frac{M_{\text{Mg}}}{V}$$
+$$c_{\text{Cl}} = \left(\frac{m_{\text{NaCl}}}{M_{\text{NaCl}}} + 2\frac{m_{\text{MgCl}_2}}{M_{\text{MgCl}_2}}\right) \frac{M_{\text{Cl}}}{V}, \quad c_{\text{CO}_3} = \frac{m_{\text{CaCO}_3}}{M_{\text{CaCO}_3}} \frac{M_{\text{CO}_3}}{V}$$
+$$c_{\text{H}} = 10^{-\text{pH}}, \quad c_{\text{OH}} = 10^{-(14 - \text{pH})}$$
+
+Each ion's contribution to ionic strength is $I_i = \frac{1}{2} c_i z_i^2$, reducing equilibrium oxygen solubility via the Sechenov/Schumpe salting-out relation:
+$$c_{st} = c_{0,st} \cdot 10^{-\sum H_i I_i}$$
+
+### C. Mass Transfer Coefficient ($K_La$) & Oxygen Uptake Rate ($r_{O2}$)
+$$K_La = K_{La0}\,(1.024)^{(T - 20)}$$
+$$r_{O2} = \frac{\mu_{O2}\,c_{O2}\,c_X}{Y_{O2}\,(K_{O2} + c_{O2})} \times 1000 \quad \left[\frac{\text{mg}}{\text{L}\cdot\text{h}}\right]$$
+
+### D. Temperature-Dependent Specific Growth Rate ($\mu_X$)
+Dual-Arrhenius kinetic expression accounting for thermal growth activation ($E_{a1}$) and thermal deactivation ($E_{a2}$):
+$$\mu_X = A_1 \exp\!\left(\frac{-E_{a1}}{R(T + 273)}\right) - A_2 \exp\!\left(\frac{-E_{a2}}{R(T + 273)}\right)$$
+
+---
+
+## 3. Governing Differential Equations ($\frac{d\mathbf{x}}{dt}$)
+
+1. **Total Liquid Volume Balance ($\text{L/h}$):**
+   $$\frac{dV}{dt} = F_i - F_e$$
+
+2. **Biomass Concentration Balance ($\text{g/(L}\cdot\text{h)}$)** — Monod growth with product inhibition minus dilution washout:
+   $$\frac{dc_X}{dt} = \mu_X \, c_X \, \frac{c_S}{K_s + c_S} \, e^{-K_p c_P} - \frac{F_e}{V}\,c_X$$
+
+3. **Product Concentration Balance ($\text{g/(L}\cdot\text{h)}$)** — Growth-associated product synthesis with product inhibition minus washout:
+   $$\frac{dc_P}{dt} = \mu_P \, c_X \, \frac{c_S}{K_{s1} + c_S} \, e^{-K_{p1} c_P} - \frac{F_e}{V}\,c_P$$
+
+4. **Substrate Concentration Balance ($\text{g/(L}\cdot\text{h)}$)** — Consumption for cell growth ($R_{sx}$) and product formation ($R_{sp}$), plus feed inflow minus outflow:
+   $$\frac{dc_S}{dt} = -\frac{1}{R_{sx}}\left(\mu_X \, c_X \, \frac{c_S}{K_s + c_S} \, e^{-K_p c_P}\right) - \frac{1}{R_{sp}}\left(\mu_P \, c_X \, \frac{c_S}{K_{s1} + c_S} \, e^{-K_{p1} c_P}\right) + \frac{F_i}{V}\,c_{S,in} - \frac{F_e}{V}\,c_S$$
+
+5. **Dissolved Oxygen Balance ($\text{mg/(L}\cdot\text{h)}$)** — Gas-to-liquid mass transfer minus biological oxygen uptake and outflow:
+   $$\frac{dc_{O2}}{dt} = K_La\,(c_{st} - c_{O2}) - r_{O2} - \frac{F_e}{V}\,c_{O2}$$
+
+6. **Reactor Broth Energy Balance ($^\circ\text{C/h}$)** — Metabolic heat generation, heat exchange with the cooling jacket, and inlet/outlet stream enthalpies:
+   $$\frac{dT}{dt} = \frac{\frac{1}{32}\,V\,r_{O2}\,\Delta H - K_T A_T\,(T - T_{ag}) + F_i\,\rho\,c_{cal}\,(T_{in} + 273) - F_e\,\rho\,c_{cal}\,(T + 273)}{\rho\,c_{cal}\,V}$$
+
+7. **Cooling Jacket Energy Balance ($^\circ\text{C/h}$)** — Cooling water flow ($T_{i,ag} = 15^\circ\text{C}$) plus heat transferred from the reactor broth:
+   $$\frac{dT_{ag}}{dt} = \frac{F_{ag}\,c_{cal,ag}\,\rho_{ag}\,(T_{i,ag} - T_{ag}) + K_T A_T\,(T - T_{ag})}{V_m\,\rho_{ag}\,c_{cal,ag}}$$
+
+---
 ---
 
 ## Core Function Architecture
