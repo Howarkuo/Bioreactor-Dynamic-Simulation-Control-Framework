@@ -92,46 +92,46 @@ $$
 
 1. **Total Liquid Volume Balance ($\text{L/h}$):**
 
-   $$
-   \frac{dV}{dt} = F_i - F_e
-   $$
+$$
+\frac{dV}{dt} = F_i - F_e
+$$
 
 2. **Biomass Concentration Balance ($\text{g/(L}\cdot\text{h)}$)** — Monod growth with product inhibition minus dilution washout:
 
-   $$
-   \frac{dc_X}{dt} = \mu_X \, c_X \, \frac{c_S}{K_s + c_S} \, e^{-K_p c_P} - \frac{F_e}{V}\,c_X
-   $$
+$$
+\frac{dc_X}{dt} = \mu_X \, c_X \, \frac{c_S}{K_s + c_S} \, e^{-K_p c_P} - \frac{F_e}{V}\,c_X
+$$
 
 3. **Product Concentration Balance ($\text{g/(L}\cdot\text{h)}$)** — Growth-associated product synthesis with product inhibition minus washout:
 
-   $$
-   \frac{dc_P}{dt} = \mu_P \, c_X \, \frac{c_S}{K_{s1} + c_S} \, e^{-K_{p1} c_P} - \frac{F_e}{V}\,c_P
-   $$
+$$
+\frac{dc_P}{dt} = \mu_P \, c_X \, \frac{c_S}{K_{s1} + c_S} \, e^{-K_{p1} c_P} - \frac{F_e}{V}\,c_P
+$$
 
 4. **Substrate Concentration Balance ($\text{g/(L}\cdot\text{h)}$)** — Consumption for cell growth ($R_{sx}$) and product formation ($R_{sp}$), plus feed inflow minus outflow:
 
-   $$
-   \frac{dc_S}{dt} = -\frac{1}{R_{sx}}\left(\mu_X \, c_X \, \frac{c_S}{K_s + c_S} \, e^{-K_p c_P}\right) - \frac{1}{R_{sp}}\left(\mu_P \, c_X \, \frac{c_S}{K_{s1} + c_S} \, e^{-K_{p1} c_P}\right) + \frac{F_i}{V}\,c_{S,in} - \frac{F_e}{V}\,c_S
-   $$
+$$
+\frac{dc_S}{dt} = -\frac{1}{R_{sx}}\left(\mu_X \, c_X \, \frac{c_S}{K_s + c_S} \, e^{-K_p c_P}\right) - \frac{1}{R_{sp}}\left(\mu_P \, c_X \, \frac{c_S}{K_{s1} + c_S} \, e^{-K_{p1} c_P}\right) + \frac{F_i}{V}\,c_{S,in} - \frac{F_e}{V}\,c_S
+$$
 
 5. **Dissolved Oxygen Balance ($\text{mg/(L}\cdot\text{h)}$)** — Gas-to-liquid mass transfer minus biological oxygen uptake and outflow:
 
-   $$
-   \frac{dc_{O2}}{dt} = K_La\,(c_{st} - c_{O2}) - r_{O2} - \frac{F_e}{V}\,c_{O2
-   }
-   $$
+$$
+\frac{dc_{O2}}{dt} = K_La\,(c_{st} - c_{O2}) - r_{O2} - \frac{F_e}{V}\,c_{O2}
+$$
 
 6. **Reactor Broth Energy Balance ($^\circ\text{C/h}$)** — Metabolic heat generation, heat exchange with the cooling jacket, and inlet/outlet stream enthalpies:
 
-   $$
-   \frac{dT}{dt} = \frac{\frac{1}{32}\,V\,r_{O2}\,\Delta H - K_T A_T\,(T - T_{ag}) + F_i\,\rho\,c_{cal}\,(T_{in} + 273) - F_e\,\rho\,c_{cal}\,(T + 273)}{\rho\,c_{cal}\,V}
-   $$
+$$
+\frac{dT}{dt} = \frac{\frac{1}{32}\,V\,r_{O2}\,\Delta H - K_T A_T\,(T - T_{ag}) + F_i\,\rho\,c_{cal}\,(T_{in} + 273) - F_e\,\rho\,c_{cal}\,(T + 273)}{\rho\,c_{cal}\,V}
+$$
 
 7. **Cooling Jacket Energy Balance ($^\circ\text{C/h}$)** — Cooling water flow ($T_{i,ag} = 15^\circ\text{C}$) plus heat transferred from the reactor broth:
 
-   $$
-   \frac{dT_{ag}}{dt} = \frac{F_{ag}\,c_{cal,ag}\,\rho_{ag}\,(T_{i,ag} - T_{ag}) + K_T A_T\,(T - T_{ag})}{V_m\,\rho_{ag}\,c_{cal,ag}}
-   $$
+$$
+\frac{dT_{ag}}{dt} = \frac{F_{ag}\,c_{cal,ag}\,\rho_{ag}\,(T_{i,ag} - T_{ag}) + K_T A_T\,(T - T_{ag})}{V_m\,\rho_{ag}\,c_{cal,ag}}
+$$
+
 ---
 
 ## Core Function Architecture
