@@ -1,0 +1,20 @@
+                           Initial Cp (g/L)  Final Cp (g/L)  Minimum ΔCp (g/L)  Maximum ΔCp (g/L)  Steady-state gain            Gain unit
+Step test                                                                                                                                
+Inlet flow: 51 → 52               12.515241       12.378091      -2.226140e-01           0.026133          -0.137150  (g/L) per flow unit
+Feed glucose: 60 → 61 g/L         12.515241       12.522952      -8.881784e-15           0.009071           0.007711          (g/L)/(g/L)
+K = -0.13715 (g/L) per flow unit
+tau_1 = 6.126, tau_2 = 6.126, tau_z = 9.090
+Fit RMSE = 0.02505 g/L
+        CC gain  Integral time  Setpoint IAE  Final SP tracking error (PV - SP)  Mean disturbance error  Disturbance peak-to-peak
+Lambda                                                                                                                           
+30.0   -2.23467       12.89991       7.56010                            0.00912                 0.00289                   0.03065
+45.0   -1.62578       12.72968       5.56739                           -0.00087                 0.00104                   0.01645
+60.0   -1.27745       12.63029       6.85259                           -0.00253                 0.00266                   0.01624
+                                           Final SP  Final PV  Minimum PV - SP  Maximum PV - SP  Tail mean PV - SP  Tail PV peak-to-peak  Minimum inlet flow  Maximum inlet flow
+Scenario                                                                                                                                                                        
+i. Small ethanol SP step (+0.10 g/L)        12.6152   12.6144          -0.1052           0.0034            -0.0022                0.0025             50.2885             51.0000
+ii. Large ethanol SP step (+1.00 g/L)       13.5152   13.5048          -1.0462           0.0104            -0.0091                0.0257             44.2630             51.0000
+iii. Figure 3 feed-glucose disturbance      12.5152   12.5098          -0.0091           0.0672             0.0010                0.0165             51.0000             51.5122
+iv. Figure 2 feed-temperature disturbance   12.5152   12.4934          -1.6963           1.1692             0.0639                0.3192             47.8766             57.1915
+v. Simultaneous feed disturbances           12.5152   12.4898          -1.7251           1.2378             0.0657                0.3341             48.1453             57.6579
+Glucose test, mean PV error with CC off/on: +0.07057 / +0.00104 g/L

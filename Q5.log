@@ -1,0 +1,26 @@
+Initial reactor temperature: 29.5732 °C
+Final reactor temperature:   29.3718 °C
+Gain: -0.2014 °C per coolant-flow unit
+Time constant: 28.66 model time units
+Measurement delay: 3 model time units
+Initial reactor temperature: 29.5732 °C
+Final reactor temperature:   30.7118 °C
+Disturbance gain: 1.1386 °C/°C
+Time constant:    28.38 model time units
+Sensor delay:     3 model time units
+TC: Kc = -11.8587, Ti = 28.66
+FC: Kc = -0.2500, Ti = 16.00
+
+Q5(c) — Closed-loop performance
+                      Final SP (°C)  Minimum PV (°C)  Maximum PV (°C)  Final PV (°C)  Settling time within ±0.02 °C (model units)  Minimum coolant flow  Peak coolant flow  Final coolant flow  Maximum volume error (L)
+Test                                                                                                                                                                                                                    
++1 °C setpoint step       30.573212        29.573212        30.582014      30.573212                                         38.0              4.900033          18.000000           13.649555                       0.0
+Figure 2 disturbance      29.573212        27.493090        32.474232      29.573061                                        237.0             17.385801          88.739763           18.000110                       0.0
+
+Q5(d) — Uncontrolled process variables
+                           Nominal  Final after setpoint step  Minimum during Figure 2 test  Maximum during Figure 2 test  Final after Figure 2 test
+Biomass (g/L)             0.904677                   0.977743                      0.772703                      1.117904                   0.904666
+Ethanol (g/L)            12.515241                  13.022596                     11.613414                     13.827198                  12.515118
+Residual glucose (g/L)   29.738924                  28.452218                     26.392858                     32.010330                  29.739224
+Dissolved oxygen (mg/L)   3.106953                   2.973703                      2.754302                      3.380527                   3.106974
+Jacket temperature (°C)  27.053939                  28.442722                     22.638420                     27.291972                  27.053811

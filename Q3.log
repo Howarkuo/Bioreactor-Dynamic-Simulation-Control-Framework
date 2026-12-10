@@ -1,0 +1,20 @@
+Output                       Nominal   Glucose case   Temp. case
+Biomass (g/L)                  0.905          0.944        0.752
+Ethanol (g/L)                 12.515         12.176       11.342
+Residual glucose (g/L)        29.739         10.455       32.687
+Dissolved oxygen (mg/L)        3.107          3.037        3.439
+Reactor temperature (°C)      29.573         29.749       27.293
+Jacket temperature (°C)       27.054         27.199       25.168
+
+Ethanol change, glucose disturbance: -2.71%
+Ethanol change, temperature disturbance: -9.37%
+Ethanol                glucose slope = +0.0297, Tin slope = +1.1593
+Reactor temperature    glucose slope = -0.0021, Tin slope = +0.2848
+Biomass                glucose slope = -0.0509, Tin slope = +2.2421
+Residual glucose       glucose slope = +1.9914, Tin slope = -1.2340
+                       Feed glucose gain  Inlet temperature gain Gain unit Larger absolute gain
+Steady-state output                                                                            
+Ethanol concentration           0.029705                1.159338      %/pp    Inlet temperature
+Reactor temperature            -0.002083                0.284768     °C/pp    Inlet temperature
+Biomass concentration          -0.050861                2.242071      %/pp    Inlet temperature
+Residual glucose                1.991369               -1.233956      %/pp         Feed glucose

@@ -1,0 +1,28 @@
+Q4(a) volume slope: -1.000 L per model time unit
+Identified integrating gain: -1.000
+
+Q4(b–c) — Inlet-flow disturbance rejection
+                 Kc (flow units/L)  Ti (model units)  Peak volume (L)  Minimum volume (L)  Settling time within ±1 L (model units)  Peak outlet flow
+λ (model units)                                                                                                                                     
+7.0                      -0.285714              14.0      1052.040816          991.656963                                     57.0         70.221158
+8.0                      -0.250000              16.0      1054.375000         1000.000000                                     52.0         68.331543
+10.0                     -0.200000              20.0      1059.000000         1000.000000                                     62.0         65.997000
+12.0                     -0.166667              24.0      1063.888889         1000.000000                                     77.0         64.592307
+
+Uncontrolled states — 1000 → 1010 L setpoint step, λ = 8
+                          Before setpoint step  At model time 400    Change
+Biomass (g/L)                         0.904677           0.914492  0.009815
+Ethanol (g/L)                        12.515241          12.650049  0.134807
+Residual glucose (g/L)               29.738924          29.412852 -0.326072
+Dissolved oxygen (mg/L)               3.106953           3.098550 -0.008404
+Reactor temperature (°C)             29.573212          29.699960  0.126748
+Jacket temperature (°C)              27.053939          27.158776  0.104837
+
+Setpoint tracking — settling band is ±2% of the commanded step
+                   Target (L)  Minimum volume (L)  Maximum volume (L)  Final volume (L)  Overshoot beyond target (L)  Overshoot (% of step)  Settling time within 2% of step (model units)  Final outlet flow
+Setpoint step (L)                                                                                                                                                                                            
+ 1.0                   1001.0         1000.000000         1001.733154            1001.0                     0.733154               73.31543                                           41.0               51.0
+ 10.0                  1010.0         1000.000000         1017.331543            1010.0                     7.331543               73.31543                                           41.0               51.0
+-10.0                   990.0          982.668457         1000.000000             990.0                     7.331543               73.31543                                           41.0               51.0
+Disturbance Q4 state changes [-0.08788229 -1.75915234  4.18880963  0.1749298  -0.96010468 -0.79413149]
+Setpoint Q4 state changes [ 0.00981514  0.13480745 -0.32607201 -0.00840366  0.12674769  0.10483725]

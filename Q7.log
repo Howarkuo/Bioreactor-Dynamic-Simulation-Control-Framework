@@ -1,0 +1,45 @@
+                  K_d        tau      zeta  Denominator s^2  Denominator s  RMSE (g/L)  Final concentration change (g/L)
+Glucose step                                                                                                            
+1.0           0.00771  13.333920  0.480690       177.793415      12.818971    0.000153                          0.007710
+25.0          0.00441  11.746281  0.422593       137.975129       9.927801    0.004335                          0.110244
+                  K_d        tau      zeta  Denominator s^2  Denominator s  RMSE (g/L)  Final concentration change (g/L)
+Glucose step                                                                                                            
+1.0           0.00771  13.333920  0.480690       177.793415      12.818971    0.000153                          0.007710
+25.0          0.00441  11.746281  0.422593       137.975129       9.927801    0.004335                          0.110244
+                       IAE  Min PV-SP  Max PV-SP  Tail mean error  Tail PV peak-to-peak  Min inlet flow  Max inlet flow  Peak V error (L)  Peak T error (°C)
+Design                                                                                                                                                      
+Static             8.46878   -0.01738    0.06593          0.02514               0.07484        51.00000        51.80382           3.75546            1.30950
+Dynamic tau_f=3    4.73034   -0.01287    0.04426          0.01518               0.02345        51.00000        51.58129           2.24916            0.64039
+Dynamic tau_f=5    4.97653   -0.01090    0.04691          0.01518               0.02295        51.00000        51.49194           1.48667            0.42371
+Dynamic tau_f=10   6.23182   -0.01280    0.07701          0.01522               0.02283        50.99173        51.49210           1.10998            0.28863
+Dynamic tau_f=15   8.31430   -0.01444    0.10544          0.01548               0.02317        50.87347        51.49212           1.18020            0.27734
+Dynamic tau_f=20  11.52839   -0.00975    0.14203          0.01607               0.02366        50.67505        51.49187           1.21521            0.29303
+                       IAE  Min PV-SP  Max PV-SP  Tail mean error  Tail PV peak-to-peak  Min inlet flow  Max inlet flow  Peak V error (L)  Peak T error (°C)
+Design                                                                                                                                                      
+Static             8.46878   -0.01738    0.06593          0.02514               0.07484        51.00000        51.80382           3.75546            1.30950
+Dynamic tau_f=3    4.73034   -0.01287    0.04426          0.01518               0.02345        51.00000        51.58129           2.24916            0.64039
+Dynamic tau_f=5    4.97653   -0.01090    0.04691          0.01518               0.02295        51.00000        51.49194           1.48667            0.42371
+Dynamic tau_f=10   6.23182   -0.01280    0.07701          0.01522               0.02283        50.99173        51.49210           1.10998            0.28863
+Dynamic tau_f=15   8.31430   -0.01444    0.10544          0.01548               0.02317        50.87347        51.49212           1.18020            0.27734
+Dynamic tau_f=20  11.52839   -0.00975    0.14203          0.01607               0.02366        50.67505        51.49187           1.21521            0.29303
+Selected dynamic tau_f = 3
+FFC numerator: [np.float64(0.804375952590719), np.float64(0.054961165864676115), np.float64(0.03215271362457362)]
+FFC denominator: [27.0, 27.0, 9.0, 1.0]
+DC gain: 0.032153; design frequency: 0.209440 rad/model unit
+Ideal response at design frequency: (0.007156850494303738+0.0011068327076872223j)
+                                                                               IAE  Min PV-SP  Max PV-SP  Tail mean error  Tail PV peak-to-peak  Min inlet flow  Max inlet flow  Peak V error (L)  Peak T error (°C)
+Scenario                                          Controller                                                                                                                                                        
+Figure 3 glucose disturbance                      No product controller   20.38613   -0.00000    0.09222          0.07057               0.01654        51.00000        51.00000           0.00000            0.00561
+                                                  Feedback-only CC         4.50190   -0.00911    0.06724          0.00104               0.01645        51.00000        51.51220           0.58474            0.09941
+                                                  Feedforward-only FFC     4.73034   -0.01287    0.04426          0.01518               0.02345        51.00000        51.58129           2.24916            0.64039
+Simultaneous glucose and temperature disturbances No product controller  119.83211   -0.85347    1.40151          0.06377               0.02416        51.00000        51.00000           0.00000            2.90096
+                                                  Feedback-only CC       146.44949   -1.72513    1.23783          0.06567               0.33406        48.14526        57.65792          14.77399            4.02216
+                                                  Feedforward-only FFC   117.01752   -0.90665    1.32401          0.00822               0.02720        51.00000        51.58129           2.24916            3.26935
+                                                                               IAE  Min PV-SP  Max PV-SP  Tail mean error  Tail PV peak-to-peak  Min inlet flow  Max inlet flow  Peak V error (L)  Peak T error (°C)
+Scenario                                          Controller                                                                                                                                                        
+Figure 3 glucose disturbance                      No product controller   20.38613   -0.00000    0.09222          0.07057               0.01654        51.00000        51.00000           0.00000            0.00561
+                                                  Feedback-only CC         4.50190   -0.00911    0.06724          0.00104               0.01645        51.00000        51.51220           0.58474            0.09941
+                                                  Feedforward-only FFC     4.73034   -0.01287    0.04426          0.01518               0.02345        51.00000        51.58129           2.24916            0.64039
+Simultaneous glucose and temperature disturbances No product controller  119.83211   -0.85347    1.40151          0.06377               0.02416        51.00000        51.00000           0.00000            2.90096
+                                                  Feedback-only CC       146.44949   -1.72513    1.23783          0.06567               0.33406        48.14526        57.65792          14.77399            4.02216
+                                                  Feedforward-only FFC   117.01752   -0.90665    1.32401          0.00822               0.02720        51.00000        51.58129           2.24916            3.26935

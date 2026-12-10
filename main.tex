@@ -1,0 +1,835 @@
+% !TeX program = xelatex
+\documentclass[12pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\IfFontExistsTF{TeX Gyre Termes}{\setmainfont{TeX Gyre Termes}}{\setmainfont{Liberation Serif}}}
+\usepackage{amsmath,amssymb}
+\usepackage{unicode-math}
+\IfFontExistsTF{TeX Gyre Termes Math}{\setmathfont{TeX Gyre Termes Math}}{\setmathfont{Latin Modern Math}}
+\usepackage{setspace}
+\singlespacing
+\usepackage{graphicx,booktabs,tabularx,array,float,caption}
+\usepackage{listings}
+\usepackage[unicode,hidelinks]{hyperref}
+\usepackage{placeins}
+
+\graphicspath{{figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+\numberwithin{equation}{section}
+\newcommand{\fig}[3]{\begin{figure}[H]\centering\includegraphics[width=#1\linewidth]{#2}\caption{#3}\label{fig:#2}\end{figure}}
+\newcommand{\Fin}{F_{\mathrm{in}}}
+\newcommand{\Fout}{F_{\mathrm{out}}}
+\newcommand{\Fj}{F_j}
+\newcommand{\Sin}{C_{S,\mathrm{in}}}
+\newcommand{\Tin}{T_{\mathrm{in}}}
+\newcommand{\SP}{\mathrm{SP}}
+\newcommand{\PV}{\mathrm{PV}}
+\newcommand{\MV}{\mathrm{MV}}
+\newcommand{\tu}{\mathrm{tu}}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,columns=fullflexible,frame=single,showstringspaces=false,language=Python}
+\begin{document}
+% Insert the existing cover page and executive summary before this line if needed.
+\makeatletter
+\begingroup
+\setlength{\parskip}{0pt}
+\tableofcontents
+\endgroup
+\makeatother
+\clearpage
+
+\section{Process Control Objectives}
+The continuous stirred-tank bioreactor converts glucose into ethanol through microbial growth and fermentation. The control strategy is hierarchical: establish a safe and stable operating condition before optimizing product quality.
+
+\begin{enumerate}
+\item \textbf{Liquid inventory and equipment protection.} Maintain the reactor volume at $V_0=1000$ L by matching inlet and outlet flow on average. Avoid overflow, liquid depletion and excessive excursions.
+\item \textbf{Thermal control and biological viability.} Maintain reactor temperature near $T_0=29.5732\,^{\circ}\mathrm{C}$. Temperature affects growth, product generation and oxygen demand. Maintain sufficient cooling and avoid temperature conditions that inhibit the microorganisms.
+\item \textbf{Product quality.} Maintain the outlet ethanol concentration near $C_{P,0}=12.51524$ g/L despite changes in the composition and temperature of the feed.
+\item \textbf{Biological performance and efficient operation.} Monitor biomass, residual substrate, dissolved oxygen and jacket temperature. Avoid excessive substrate consumption, washout, oxygen limitation and impractical flow commands. Product productivity $\Fout C_P$ is a secondary performance indicator rather than a directly regulated objective.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Candidate and selected process variables.}
+\begin{tabularx}{\linewidth}{@{}p{0.25\linewidth}X@{}}
+\toprule
+Category & Variables and roles \\
+\midrule
+Manipulated & $\Fout$ (FC), $\Fj$ (TC), $\Fin$ (CC or FFC). These are the three adjustable flows available in the model. \\
+Controlled & $V$ (inventory), $T$ (temperature), $C_P$ (ethanol concentration). \\
+Disturbance & $\Sin$, $\Tin$; $\Fin$ is also a disturbance to FC when changed independently. Coolant supply temperature, feed flow fluctuations and changes in kinetic parameters are potential disturbances, but are not independently varied in every test. \\
+Monitored & $C_X$, $C_S$, $C_{O_2}$ and $T_j$; no independent actuators are provided for these variables. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The three selected loops use independent actuators, but the process is multivariable: changing $\Fin$ to regulate ethanol also changes inventory and heat input. Therefore, the performance of CC and FFC must be evaluated with FC and TC active. The simulation does not specify certified safe operating limits or actuator maximum capacities; excursions are compared against nominal conditions, not interpreted as proof of plant safety.
+
+\section{Nonlinear Dynamic Model}
+\subsection{Model assumptions and operating point}
+The reactor and its cooling jacket are treated as perfectly mixed. The liquid outlet has the same concentration and temperature as the reactor bulk. Density, heat capacity, jacket volume, heat-transfer area and overall heat-transfer coefficient are constant. Feed contains glucose but no biomass or ethanol; feed dissolved oxygen is neglected as in the supplied model. Cell growth follows substrate-limited Monod kinetics with ethanol inhibition and temperature-dependent maximum growth rate. Product formation is represented by an empirical substrate-saturation and ethanol-inhibition rate. The model includes oxygen transfer and uptake, fixed pH and fixed salt inventory, but oxygen does not directly limit the modeled biomass growth rate. There is no explicit gas-phase balance or evaporation term.
+
+The supplied script uses the state vector
+\begin{equation}
+\mathbf{x}=[V,\ C_X,\ C_P,\ C_S,\ C_{O_2},\ T,\ T_j]^\mathsf{T}.
+\label{eq:states}
+\end{equation}
+Here $C_X,C_P,C_S$ are in g/L, $C_{O_2}$ is in mg/L, and $T,T_j$ are in degrees Celsius. The nominal values are listed in Table~\ref{tab:nominal}.
+
+\begin{table}[H]
+\centering
+\caption{Nominal operating conditions from the supplied Python model.}
+\label{tab:nominal}
+\begin{tabular}{@{}lrlr@{}}
+\toprule
+State & Value & Input & Value \\
+\midrule
+$V$ (L) & 1000 & $\Fin$ (flow units) & 51 \\
+$C_X$ (g/L) & 0.904677 & $\Fout$ (flow units) & 51 \\
+$C_P$ (g/L) & 12.515241 & $\Fj$ (flow units) & 18 \\
+$C_S$ (g/L) & 29.738924 & $\Tin$ ($^{\circ}$C) & 25 \\
+$C_{O_2}$ (mg/L) & 3.106953 & $\Sin$ (g/L) & 60 \\
+$T$ ($^{\circ}$C) & 29.573212 & $T_{j,\mathrm{in}}$ ($^{\circ}$C) & 15 \\
+$T_j$ ($^{\circ}$C) & 27.053939 & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Time convention.} The starter model labels many rate constants in hours, whereas some original plots label time in seconds and the disturbance profiles are interpreted in minutes. To avoid unjustified physical conversion, all simulations use model time units (tu), flows in simulator flow units, a sample interval of 1 tu, and an output measurement delay of 3 tu. Reconstruction of Figures 2 and 3 follows the supplied analysis convention of one model time unit per minute of the assignment profile. This interpretation requires confirmation before physical implementation.
+
+\subsection{Kinetic and oxygen-transfer relationships}
+Define the biomass generation rate $r_X$ and ethanol generation rate $r_P$:
+\begin{align}
+r_X &= \mu_0(T)\frac{C_S}{K_S+C_S}\exp(-K_{I,X}C_P) C_X, \label{eq:rx}\\
+r_P &= \mu_P\frac{C_S}{K_{S,P}+C_S}\exp(-K_{I,P}C_P) C_X. \label{eq:rp}
+\end{align}
+The Monod factor approaches one as substrate concentration increases. The exponential terms represent product inhibition. The temperature dependence implemented in the starter code is the difference of two Arrhenius terms, rather than a single Arrhenius law:
+\begin{equation}
+\mu_0(T)=A_1\exp\left(-\frac{E_{a,1}}{R(T+273)}\right)
+-A_2\exp\left(-\frac{E_{a,2}}{R(T+273)}\right).
+\label{eq:arr}
+\end{equation}
+The first term represents thermally activated growth and the second term represents high-temperature suppression. The corresponding Python symbols are \texttt{miu\_X}, \texttt{Ks}, \texttt{Kp}, \texttt{miu\_P}, \texttt{Ks1} and \texttt{Kp1}. The temperature offset 273 is retained exactly as supplied.
+
+\begin{table}[H]
+\centering
+\caption{Kinetic and thermophysical model constants used in\ the derivation.}
+\begin{tabularx}{\linewidth}{@{}lXlX@{}}
+\toprule
+Parameter & Value & Parameter & Value \\
+\midrule
+$K_S$ & 1.030 g/L & $K_{S,P}$ & 1.680 g/L \\
+$K_{I,X}$ & 0.139 L/g & $K_{I,P}$ & 0.070 L/g \\
+$\mu_P$ & 1.790 & $Y_{X/S}$, $Y_{P/S}$ & 0.607, 0.435 \\
+$A_1$ & $9.5\times10^8$ & $A_2$ & $2.55\times10^{33}$ \\
+$E_{a,1}$ & 55,000 J/mol & $E_{a,2}$ & 220,000 J/mol \\
+$R$ & 8.31 J/(mol K) & $K_{O_2}$ & 8.86 mg/L \\
+$\mu_{O_2}$ & 0.5 & $Y_{O_2}$ & 0.970 \\
+$k_La_0$ & 38 & $UA$ & 360,000 (model units) \\
+$\rho$ & 1080 g/L & $c_p$ & 4.18 J/(g K) \\
+$V_j$ & 50 L & $\rho_j$ & 1000 g/L \\
+$c_{p,j}$ & 4.18 J/(g K) & $\Delta H_{O_2}$ & 518 kJ/mol \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The oxygen uptake rate is
+\begin{equation}
+r_{O_2}=1000\frac{\mu_{O_2}}{Y_{O_2}}
+\frac{C_{O_2}C_X}{K_{O_2}+C_{O_2}},
+\end{equation}
+where the factor 1000 converts biomass from g to mg in the empirical rate. The oxygen transfer coefficient and equilibrium concentration are
+\begin{align}
+k_La(T)&=38(1.024)^{T-20},\\
+C_{O_2,\mathrm{water}}^*(T)&=14.16-0.3943T+0.007714T^2-0.0000646T^3,\\
+C_{O_2}^*&=C_{O_2,\mathrm{water}}^*10^{-\sum_i H_i I_i},
+\qquad I_i=\tfrac12 C_i z_i^2.
+\end{align}
+The ionic concentrations $C_i$ and coefficients $H_i$ are calculated from salt inventories, molecular masses, pH and volume in the original model (\texttt{cNa}, \texttt{cCa}, \texttt{cMg}, etc.). This reproduces the starter model's empirical salinity correction.
+
+\subsection{Volume and component balances}
+Total liquid inventory gives
+\begin{equation}
+\boxed{\frac{dV}{dt}=\Fin-\Fout.}
+\label{eq:volume}
+\end{equation}
+For a component with concentration $C$, inlet concentration $C_{\mathrm{in}}$ and net volumetric generation rate $r$, the exact inventory balance is
+\begin{align}
+\frac{d(VC)}{dt}&=\Fin C_{\mathrm{in}}-\Fout C+Vr,\
+\frac{dC}{dt}&=\frac{\Fin C_{\mathrm{in}}-\Fout C}{V}+r
+-\frac{C}{V}\frac{dV}{dt}.
+\label{eq:exact}
+\end{align}
+The supplied nonlinear code maps the accumulation term to $V\,dC/dt$ and consequently omits the final variable-volume correction in Eq.~\eqref{eq:exact}. This is exact when $\Fin=\Fout$ and an approximation during volume transients. With this convention, the implemented component balances are
+\begin{align}
+\boxed{\frac{dC_X}{dt}=r_X-\frac{\Fout}{V}C_X},\label{eq:cx}\\
+\boxed{\frac{dC_P}{dt}=r_P-\frac{\Fout}{V}C_P},\label{eq:cp}\\
+\boxed{\frac{dC_S}{dt}=-\frac{r_X}{Y_{X/S}}-\frac{r_P}{Y_{P/S}}
++\frac{\Fin}{V}\Sin-\frac{\Fout}{V}C_S},\label{eq:cs}\\
+\boxed{\frac{dC_{O_2}}{dt}=k_La(C_{O_2}^*-C_{O_2})-r_{O_2}
+-\frac{\Fout}{V}C_{O_2}.}\label{eq:co}
+\end{align}
+These map directly to \texttt{dcX}, \texttt{dcP}, \texttt{dcS} and \texttt{dcO2}. In particular, the substrate depletion terms follow the yield definitions $Y_{X/S}=0.607$ and $Y_{P/S}=0.435$; each generation rate is divided by its yield to obtain corresponding glucose consumption.
+
+\subsection{Reactor and jacket energy balances}
+Heat generated by oxygen consumption is expressed in the model as
+\begin{equation}
+Q_{\mathrm{rxn}}=Vr_{O_2}\frac{518\ \mathrm{kJ/mol}}{32\ \mathrm{g/mol}}
+=\frac{518}{32}Vr_{O_2}\quad\text{(J per model time unit)},
+\end{equation}
+using cancellation of the mg-to-g and kJ-to-J factors. Heat removed from the reactor to the jacket is $Q_j=UA(T-T_j)$. The exact energy inventory with an absolute temperature reference is
+\begin{equation}
+\frac{d(\rho c_p V T_K)}{dt}
+=Q_{\mathrm{rxn}}-Q_j+\rho c_p(\Fin T_{\mathrm{in},K}-\Fout T_K).
+\end{equation}
+As in the component balances, the code omits the term $\rho c_p T_K\,dV/dt$ upon expanding the left side. The implemented reactor and constant-volume jacket equations are therefore
+\begin{align}
+\boxed{\frac{dT}{dt}=
+\frac{\frac{518}{32}Vr_{O_2}-UA(T-T_j)
++\rho c_p[\Fin(\Tin+273)-\Fout(T+273)]}{\rho c_p V}},\label{eq:temp}\\
+\boxed{\frac{dT_j}{dt}=
+\frac{\Fj\rho_j c_{p,j}(T_{j,\mathrm{in}}-T_j)+UA(T-T_j)}
+{\rho_j c_{p,j}V_j}}.\label{eq:jacket}
+\end{align}
+These correspond to \texttt{dT} and \texttt{dTag}. At constant volume, the inlet/outlet enthalpy contribution reduces to $\Fin\rho c_p(\Tin-T)$.
+
+All subsequent results use the supplied equations without modifying the plant. One consequence is that apparent thermal and concentration transients during flow imbalance may be sensitive to the variable-volume approximation; it should be corrected and validated before engineering scale-up.
+
+\subsection{Measurement and numerical implementation}
+The model computes the actual seven states. For feedback, the measurement model is
+\begin{equation}
+H(s)=e^{-\theta s},\quad \theta=3\ \tu,\qquad
+y_{\mathrm{meas}}(t)=y(t-3).
+\label{eq:delay}
+\end{equation}
+A nominal prehistory is assumed for $t<0$. State dynamics are integrated with the implicit BDF method, and PI commands are updated once per tu and held constant between updates. The delay is applied once to reported PVs; it is not part of the differential equations.
+
+\section{Steady-State Disturbance Sensitivity}
+\subsection{Method}
+To separate the effects of inlet substrate concentration and inlet temperature, the nonlinear equations were solved at steady state:
+\begin{equation}
+\dot{\mathbf{x}}=\mathbf{0},\quad V=1000,\quad
+\Fin=\Fout=51,\quad \Fj=18.
+\end{equation}
+With the volume equation identically zero when the flows are equal, a six-dimensional nonlinear root problem determines the remaining states. The positive-concentration solution was checked by evaluating the derivative residuals.
+
+\begin{table}[H]
+\centering
+\caption{Nonlinear steady-state comparison with one disturbance changed at a time.}
+\label{tab:distss}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Output & Nominal & $\Sin:60\to40$ & $\Tin:25\to23$ \\
+\midrule
+$C_X$ (g/L) & 0.905 & 0.944 & 0.752 \\
+$C_P$ (g/L) & 12.515 & 12.176 & 11.342 \\
+$C_S$ (g/L) & 29.739 & 10.455 & 32.687 \\
+$C_{O_2}$ (mg/L) & 3.107 & 3.037 & 3.439 \\
+$T$ ($^{\circ}$C) & 29.573 & 29.749 & 27.293 \\
+$T_j$ ($^{\circ}$C) & 27.054 & 27.199 & 25.168 \\
+\bottomrule
+\end{tabular}
+\end{table}
+The large substrate step decreases ethanol by 2.71\%, whereas the 2-degree feed-temperature reduction decreases ethanol by 9.37\%. Since the physical inputs have different units and step magnitudes, a scaled local sensitivity comparison is also required.
+
+\subsection{Quantitative local sensitivity}
+For any steady-state output $y$, the raw disturbance gains near nominal were estimated by a centered difference:
+\begin{align}
+K_{y,S}&\approx\frac{y_{ss}(61,25)-y_{ss}(59,25)}{2},\
+K_{y,T}&\approx\frac{y_{ss}(60,26)-y_{ss}(60,24)}{2}.
+\end{align}
+For the comparison, a 1-percentage-point perturbation on the chosen input scales corresponds to 0.60 g/L of glucose or a temperature interval of 0.25 degrees Celsius. The latter is a chosen scaling convention, not a thermodynamic percentage of absolute temperature. The scaled output gain is
+\begin{equation}
+K_{y,u}^{\mathrm{scaled}}=K_{y,u}\frac{u_{\mathrm{scale}}}{100}
+\begin{cases}100/y_0,& y\text{ is concentration},\\1,&y\text{ is temperature}.\end{cases}
+\end{equation}
+\begin{table}[H]
+\centering
+\caption{Scaled local steady-state gains per input percentage point (pp).}
+\label{tab:sensitivity}
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Output & Glucose & Inlet temperature & Larger influence \\
+\midrule
+$C_P$ (\%/pp) & 0.0297 & 1.1593 & $\Tin$ \\
+$T$ ($^{\circ}$C/pp) & $-0.0021$ & 0.2848 & $\Tin$ \\
+$C_X$ (\%/pp) & $-0.0509$ & 2.2421 & $\Tin$ \\
+$C_S$ (\%/pp) & 1.9914 & $-1.2340$ & $\Sin$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+Under the selected input scaling, the ethanol sensitivity to inlet temperature is about 39 times the glucose sensitivity ($1.1593/0.0297$). Temperature also dominates the biomass and thermal sensitivities. The substrate disturbance has the larger effect on residual glucose. These conclusions are local and depend on the selected scales and the operating point.
+
+\fig{0.95}{Q3-sensitivity}{Steady-state response to one-at-a-time scaled input perturbations.}
+Figure~\ref{fig:Q3-sensitivity} shows the nonlinear sensitivity over the tested range. Thermal control receives priority because inlet temperature affects both the reactor temperature and ethanol generation. Substrate composition remains important for product quality and feed utilization.
+
+\clearpage
+\section{Flow Control (FC)}
+\subsection{(a) Open-loop characterization}
+During the outlet-flow step test, $\Fin=51$ remains fixed while $\Fout$ increases from 51 to 52. From Eq.~\eqref{eq:volume},
+\begin{align}
+\frac{d\Delta V}{dt}&=-\Delta\Fout,\
+V(t)&=1000-(52-51)t.
+\end{align}
+The actual volume decreases with a slope of $-1.000$ L/tu. The integrating gain and actual plant transfer function are
+\begin{equation}
+K_{I,V}=\frac{-1.000}{1}=-1,\qquad
+\frac{\Delta V(s)}{\Delta\Fout(s)}=\frac{-1}{s}.
+\end{equation}
+Including the measurement delay gives
+\begin{equation}
+\boxed{G_{p,V}(s)=\frac{\Delta V_{\mathrm{meas}}(s)}{\Delta\Fout(s)}
+=-\frac{e^{-3s}}{s}.}
+\label{eq:gpv}
+\end{equation}
+\fig{0.83}{Q4-identification}{Outlet-flow step identification: measured volume and integrating model.}
+The actual volume ramps immediately; the measured ramp begins after 3 tu. The fitted slope agrees with the inventory balance.
+
+\subsection{(b) PI design by pole placement}
+For each PI controller the error is defined as setpoint minus measured PV. The general PI law is
+\begin{equation}
+G_c(s)=K_c\left(1+\frac{1}{\tau_I s}\right),\qquad
+u(t)=u_0+K_c\left[e(t)+\frac{1}{\tau_I}\int_0^t e(\xi)d\xi\right].
+\label{eq:pi}
+\end{equation}
+For FC, $e_V=V_{sp}-V_{\mathrm{meas}}$ and $u=\Fout$. Neglecting delay for the initial pole-placement design and substituting the integrator into $1+G_cG_p=0$ yields
+\begin{equation}
+s^2+K_{I,V}K_c s+\frac{K_{I,V}K_c}{\tau_I}=0.
+\end{equation}
+Choose a critically damped characteristic polynomial $(s+1/\lambda)^2$. Matching coefficients gives
+\begin{align}
+K_{I,V}K_c&=2/\lambda,
+& K_{I,V}K_c/\tau_I&=1/\lambda^2,\\
+K_c&=\frac{2}{K_{I,V}\lambda},
+&\tau_I&=2\lambda.
+\end{align}
+The actual delayed nonlinear simulation was used to select $\lambda$; the delay-free poles alone do not establish closed-loop performance.
+
+\begin{table}[H]
+\centering
+\caption{FC tuning with inlet flow stepped from 51 to 61 at $t=100$ tu. Settling uses actual volume within $\pm1$ L through $t=400$.}
+\label{tab:fc}
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+$\lambda$ & $K_c$ & $\tau_I$ & $V_{\max}$ & $V_{\min}$ & Settle (tu) & $F_{\mathrm{out,max}}$ \\
+\midrule
+7 & $-0.2857$ & 14 & 1052.04 & 991.66 & 57 & 70.22 \\
+\textbf{8} & $\mathbf{-0.2500}$ & \textbf{16} & 1054.38 & 1000.00 & \textbf{52} & 68.33 \\
+10 & $-0.2000$ & 20 & 1059.00 & 1000.00 & 62 & 66.00 \\
+12 & $-0.1667$ & 24 & 1063.89 & 1000.00 & 77 & 64.59 \\
+\bottomrule
+\end{tabular}
+\end{table}
+The selected $\lambda=8$ gives the shortest settling time in the tested range, without undershooting the initial volume in the inlet disturbance test. The negative controller gain is necessary: when volume is excessive, $e_V<0$, so $\Fout$ increases.
+\begin{equation}
+\boxed{G_{\mathrm{FC}}(s)=-0.25\left(1+\frac{1}{16s}\right).}
+\label{eq:fc}
+\end{equation}
+
+\subsection{(c) Closed-loop results}
+The inlet-flow step of 10 flow units is applied at $t=100$ tu. FC increases outlet flow to match the new inlet flow. The selected tuning reaches a peak actual volume of 1054.38 L and returns to the target within 52 tu.
+\fig{0.90}{Q4-disturbance-SP-PV}{Inlet-flow disturbance: volume SP and delayed PV for the four FC tunings.}
+\fig{0.90}{Q4-disturbance-MV}{Inlet-flow disturbance: outlet-flow command for each FC tuning.}
+
+A separate SP tracking test increases volume from 1000 to 1010 L with inlet flow held at 51. The final outlet command returns to 51. The maximum actual volume is 1017.33 L, corresponding to 7.33 L overshoot (73.3\% of the commanded step), and the actual volume settles inside $\pm0.2$ L of the new target in 41 tu. This is adequate for tracking in the model but shows that the delay affects the design considerably.
+\fig{0.83}{Q4-setpoint-SP-PV}{Selected FC: volume SP and PV for the 10 L setpoint step; actual volume also shown.}
+\fig{0.83}{Q4-setpoint-MV}{Selected FC: manipulated outlet flow for the volume setpoint step.}
+
+\subsection{(d) Behavior of uncontrolled variables}
+\begin{table}[H]
+\centering
+\caption{Final changes in uncontrolled states at $t=400$ tu with only FC active.}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Variable & $\Fin:51\to61$ & $V_{sp}:1000\to1010$ \\
+\midrule
+$\Delta C_X$ (g/L) & $-0.0879$ & $+0.0098$ \\
+$\Delta C_P$ (g/L) & $-1.7592$ & $+0.1348$ \\
+$\Delta C_S$ (g/L) & $+4.1888$ & $-0.3261$ \\
+$\Delta C_{O_2}$ (mg/L) & $+0.1749$ & $-0.0084$ \\
+$\Delta T$ ($^{\circ}$C) & $-0.9601$ & $+0.1267$ \\
+$\Delta T_j$ ($^{\circ}$C) & $-0.7941$ & $+0.1048$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+The nominal residence time $V/\Fin$ falls from approximately 19.61 to 16.39 tu during the inlet disturbance, despite restoration of volume. Ethanol falls by 1.759 g/L and residual glucose increases; temperature also decreases. Thus, successful inventory control does not guarantee product quality or thermal stability. The separate volume-SP increase changes residence time and increases ethanol concentration slightly. The remaining objectives require independent TC and CC loops.
+\fig{0.85}{Q4-uncontrolled}{Uncontrolled process states during the volume-SP increase.}
+
+\clearpage
+\section{Temperature Control (TC)}
+\subsection{(a) Process characterization}
+The energy balance in Eq.~\eqref{eq:temp} indicates that jacket coolant flow influences reactor temperature indirectly through $T_j$. An increase from $\Fj=18$ to 19 cools the jacket and then the reactor. All other inputs are maintained at nominal conditions. The actual reactor temperature changes from 29.5732 to 29.3718 degrees Celsius. The steady-state gain is
+\begin{equation}
+K_{p,T}=\frac{29.3718-29.5732}{19-18}=-0.2014.
+\end{equation}
+A first-order model is fitted to the actual temperature step response by minimizing the squared difference over the first 100 tu:
+\begin{equation}
+\Delta T(t)\approx K_{p,T}\Delta\Fj(1-e^{-t/\tau_T}).
+\end{equation}
+The fit gives $\tau_T=28.66$ tu. Adding the measurement delay,
+\begin{equation}
+\boxed{G_{p,T}(s)=\frac{-0.2014e^{-3s}}{28.66s+1}.}
+\label{eq:gpt}
+\end{equation}
+\fig{0.78}{Q5-coolant-fit}{Coolant-flow step response and fitted first-order plus delay model.}
+
+An independent inlet temperature step from 25 to 26 degrees Celsius gives a final reactor temperature of 30.7118 degrees Celsius. The corresponding first-order disturbance gain and time constant are $1.1386$ and $28.38$ tu:
+\begin{equation}
+G_{d,T}(s)\approx\frac{1.1386e^{-3s}}{28.38s+1}.
+\label{eq:gdt}
+\end{equation}
+\fig{0.78}{Q5-feed-fit}{Inlet-temperature step identification at fixed coolant flow.}
+
+\subsection{(b) Direct-synthesis PI controller}
+With negative feedback, the closed-loop transfer function is
+\begin{equation}
+G_{cl}=\frac{G_cG_p}{1+G_cG_p}
+\quad\Longrightarrow\quad
+G_c=\frac{1}{G_p}\frac{G_{cl}}{1-G_{cl}}.
+\end{equation}
+For a first-order plus delay plant $G_p=K_{p,T}e^{-\theta s}/(\tau_T s+1)$, select the desired response
+\begin{equation}
+G_{cl}^{\mathrm{des}}=\frac{e^{-\theta s}}{\lambda_T s+1}.
+\end{equation}
+Substitution yields
+\begin{equation}
+G_c=\frac{\tau_T s+1}{K_{p,T}(\lambda_T s+1-e^{-\theta s})}.
+\end{equation}
+Using the first-order approximation $e^{-\theta s}\approx1-\theta s$ in the controller derivation,
+\begin{equation}
+G_c\approx\frac{\tau_T}{K_{p,T}(\lambda_T+\theta)}
+\left(1+\frac{1}{\tau_Ts}\right).
+\end{equation}
+The selected $\lambda_T=9$ tu is three measurement delays, allowing a faster response than the identified 28.66-tu open-loop time constant without selecting an extremely aggressive target. Substituting the identified values,
+\begin{align}
+K_{c,T}&=\frac{28.66}{-0.2014(9+3)}=-11.8587,\
+\tau_{I,T}&=28.66,\
+G_{\mathrm{TC}}(s)&=-11.8587\left(1+\frac{1}{28.66s}\right).
+\label{eq:tc}
+\end{align}
+A negative error (temperature above target) increases coolant flow. The implementation clips the coolant command at zero and prevents integral windup against that lower limit. FC remains active.
+
+\subsection{(c) Closed-loop tracking and disturbance rejection}
+The two tests are independently initialized at the nominal operating point. The first increases the temperature SP by $1\,^{\circ}$C at $t=20$ tu. The second reproduces the inlet-temperature profile from the supplied script: the feed ramps from 25 to 35 degrees Celsius over $t=20$--40, remains at 35 until $t=70$, then returns to 25 by $t=90$.
+\begin{equation}
+\Tin(t)=
+\begin{cases}
+25,& t<20,\\
+25+0.5(t-20),&20\le t<40,\\
+35,&40\le t<70,\\
+35-0.5(t-70),&70\le t<90,\\
+25,&t\ge90.
+\end{cases}
+\label{eq:profilet}
+\end{equation}
+\fig{0.85}{Q5-setpoint-SP-PV}{Reactor-temperature setpoint tracking: SP and delayed PV.}
+\fig{0.85}{Q5-setpoint-MV}{Reactor-temperature setpoint tracking: coolant flow.}
+\fig{0.85}{Q5-disturbance-SP-PV}{Figure 2 warm-feed disturbance: temperature SP and delayed PV.}
+\fig{0.85}{Q5-disturbance-MV}{Figure 2 warm-feed disturbance: manipulated coolant flow.}
+\begin{table}[H]
+\centering
+\caption{TC test performance. Settling is measured from $t=20$ until the PV remains within 0.02 degrees Celsius of the final SP.}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Metric & SP step & Feed-temperature disturbance \\
+\midrule
+Final SP ($^{\circ}$C) & 30.5732 & 29.5732 \\
+Minimum PV ($^{\circ}$C) & 29.5732 & 27.4931 \\
+Maximum PV ($^{\circ}$C) & 30.5820 & 32.4742 \\
+Final PV ($^{\circ}$C) & 30.5732 & 29.5731 \\
+Settling (tu) & 38 & 237 \\
+Coolant minimum & 4.9000 & 17.3858 \\
+Coolant maximum & 18.0000 & 88.7398 \\
+Maximum volume error (L) & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+SP tracking shows a small overshoot of 0.009 degrees Celsius. Disturbance rejection is more demanding: temperature temporarily rises by 2.90 degrees Celsius and falls 2.08 degrees Celsius below nominal. The peak coolant demand is approximately 4.93 times its nominal value. The modeled actuator has no upper bound, so this response is not guaranteed if the cooling system has insufficient capacity.
+
+\subsection{(d) Uncontrolled process variables}
+\begin{table}[H]
+\centering
+\caption{Uncontrolled states with FC and TC active. Disturbance minimum and maximum are measured from actual states.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+State & Nominal & SP final & Dist. min. & Dist. max. & Dist. final \\
+\midrule
+$C_X$ & 0.905 & 0.978 & 0.773 & 1.118 & 0.905 \\
+$C_P$ & 12.515 & 13.023 & 11.613 & 13.827 & 12.515 \\
+$C_S$ & 29.739 & 28.452 & 26.393 & 32.010 & 29.739 \\
+$C_{O_2}$ & 3.107 & 2.974 & 2.754 & 3.381 & 3.107 \\
+$T_j$ & 27.054 & 28.443 & 22.638 & 27.292 & 27.054 \\
+\bottomrule
+\end{tabular}
+\end{table}
+A higher temperature SP changes the biological operating point, and ethanol increases to 13.023 g/L. During the transient warm-feed disturbance, ethanol ranges from 11.613 to 13.827 g/L although FC maintains volume and TC eventually restores temperature. Hence the two safety-related regulatory loops do not by themselves satisfy the product-quality objective.
+
+\clearpage
+\section{Product Control (CC)}
+\subsection{(a) Identification with FC and TC active}
+Product concentration depends strongly on the residence time and fermentation rates. With FC and TC closed and CC disabled, two independent steps were performed at $t=20$ tu: $\Fin:51\to52$ and $\Sin:60\to61$ g/L.
+
+\begin{table}[H]
+\centering
+\caption{Product concentration step tests at the nominal operating point.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Input step & Final $C_P$ & Min. $\Delta C_P$ & Max. $\Delta C_P$ & Gain \\
+\midrule
+$\Fin:51\to52$ & 12.37809 & $-0.22261$ & 0.02613 & $-0.13715$ \\
+$\Sin:60\to61$ & 12.52295 & 0 & 0.00907 & 0.00771 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Concentrations are in g/L; gains are per flow unit and per g/L input, respectively. An increase in inlet flow ultimately reduces ethanol, but the initial response is in the opposite direction. The inverse response motivates a second-order model with a right-half-plane (RHP) zero:
+\begin{equation}
+G_{p,C}(s)=\frac{K_{p,C}(1-\tau_zs)e^{-\theta s}}
+{(1+\tau_1s)(1+\tau_2s)}.
+\end{equation}
+The gain is fixed from the final response:
+\begin{equation}
+K_{p,C}=\frac{12.37809-12.51524}{52-51}=-0.13715.
+\end{equation}
+Nonlinear least squares minimizes the squared residuals between the actual step response and the delay-free transfer-function response. The fit gives $\tau_1=\tau_2=6.126$ tu, $\tau_z=9.090$ tu, and RMSE $=0.02505$ g/L. Applying the sensor delay only after fitting gives
+\begin{equation}
+\boxed{G_{p,C}(s)\approx\frac{-0.13715(1-9.0896s)e^{-3s}}{(1+6.126s)^2}.}
+\label{eq:gpc}
+\end{equation}
+The RHP zero at $s=1/9.0896$ limits achievable bandwidth. The model is a local approximation; all controller tests use the nonlinear reactor rather than this transfer function.
+\fig{0.95}{Q6-steps}{Open-loop ethanol responses to inlet-flow and glucose steps with FC and TC active.}
+\fig{0.83}{Q6-fit}{Inverse-response transfer-function fit to the actual ethanol response.}
+For the small glucose disturbance, a second-order fit gives the local model developed further in Section~\ref{sec:ffid}:
+\begin{equation}
+G_{d,C}(s)\approx\frac{0.00771e^{-3s}}{177.79s^2+12.82s+1}.
+\label{eq:gdc}
+\end{equation}
+
+\subsection{(b) IMC-based feedback controller}
+The product controller uses $e_C=C_{P,sp}-C_{P,\mathrm{meas}}$ and changes $\Fin$. A negative gain is appropriate since reducing inlet flow increases the steady-state ethanol concentration.
+
+In internal model control (IMC), separate the fitted process into non-invertible and invertible factors:
+\begin{align}
+\widetilde G_p&=\widetilde G_+\widetilde G_-,\
+\widetilde G_+&=(1-\tau_zs)e^{-\theta s},\
+\widetilde G_-&=\frac{K_{p,C}}{(1+\tau_1s)(1+\tau_2s)}.
+\end{align}
+The RHP zero cannot be canceled with a stable inverse, and the delay cannot be inverted causally. A filtered inverse of the minimum-phase factor is the IMC controller $Q=\widetilde G_-^{-1}f(s)$. A realizable exact inverse requires a sufficiently high-order low-pass filter (at least second order for this factor). The implemented design instead uses Case K IMC-based PID tuning correlations as a low-frequency PI approximation, omitting derivative action.
+
+For example, the Case K low-frequency derivation uses a first-order target filter and $e^{-\theta s}\approx1-\theta s$ in the equivalent feedback expression:
+\begin{align}
+G_c&=\frac{Q}{1-\widetilde G_p Q}
+\approx\frac{(1+\tau_1s)(1+\tau_2s)}
+{K_{p,C}[(1+\lambda s)-(1-\tau_zs)(1-\theta s)]},\\
+&=\frac{(1+\tau_1s)(1+\tau_2s)}
+{K_{p,C}s[L-\tau_z\theta s]},\
+L&=\lambda+\tau_z+\theta.
+\end{align}
+The approximate rational expression is not directly implemented. Expanding the denominator inverse about $s=0$ and retaining terms through constant order after the integrator gives
+\begin{equation}
+G_c(s)\approx\frac{1+[\tau_1+\tau_2+\tau_z\theta/L]s}{K_{p,C}Ls}.
+\end{equation}
+Matching the PI form in Eq.~\eqref{eq:pi} yields
+\begin{equation}
+\boxed{\tau_{I,C}=\tau_1+\tau_2+\frac{\tau_z\theta}{\lambda+\tau_z+\theta},
+\qquad K_{c,C}=\frac{\tau_{I,C}}{K_{p,C}(\lambda+\tau_z+\theta)}.}
+\end{equation}
+This explains the implemented gains without treating the improper unfiltered inverse as an implementable controller. The final PI is proper and does not cancel the plant RHP zero.
+
+The tracking error integral is measured using
+\begin{equation}
+\mathrm{IAE}=\int_{t_0}^{t_f}|C_{P,\mathrm{meas}}(t)-C_{P,sp}(t)|\,dt.
+\label{eq:iae}
+\end{equation}
+For periodic disturbances, the last two cycles are used to calculate mean signed error and residual peak-to-peak oscillation.
+
+\begin{table}[H]
+\centering
+\caption{CC tuning: small-SP tracking and sustained glucose disturbance ($t_0=20$, $t_f=320$ tu).}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+$\lambda$ & $K_c$ & $\tau_I$ & SP IAE & Mean error & Peak-to-peak \\
+\midrule
+30 & $-2.23467$ & 12.89991 & 7.56010 & 0.00289 & 0.03065 \\
+\textbf{45} & $\mathbf{-1.62578}$ & \textbf{12.72968} & \textbf{5.56739} & \textbf{0.00104} & 0.01645 \\
+60 & $-1.27745$ & 12.63029 & 6.85259 & 0.00266 & 0.01624 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\fig{0.94}{Q6b-CC-lambda-sweep}{CC tuning comparison under the small setpoint step and periodic glucose disturbance.}
+The value $\lambda=45$ is chosen because it minimizes SP IAE among the tested values and gives the smallest mean glucose error. The $\lambda=60$ setting reduces periodic oscillation only slightly and has poorer tracking. The implemented PI is
+\begin{equation}
+\boxed{G_{\mathrm{CC}}(s)=-1.62578\left(1+\frac{1}{12.72968s}\right).}
+\label{eq:cc}
+\end{equation}
+The inlet command is clipped at zero and conditional integration prevents additional windup at that limit. No maximum flow constraint is imposed.
+
+\subsection{(c) Five closed-loop scenarios}
+All tests begin at the nominal operating point, with FC, TC and CC active. The first two change the ethanol SP by 0.10 and 1.00 g/L. The Figure 3 feed disturbance follows the supplied script's profile:
+\begin{equation}
+\Sin(t)=
+\begin{cases}
+60,&t<20,\\
+72.5+12.5\cos\left(\frac{2\pi(t-20)}{30}\right),&t\ge20.
+\end{cases}
+\label{eq:profiles}
+\end{equation}
+It oscillates between 60 and 85 g/L with a 30-tu period and begins at 85 g/L at the test onset. The temperature profile is Eq.~\eqref{eq:profilet}. The horizon is 320 tu for each test.
+\fig{1.0}{Q6c-five-scenarios-SP-PV}{Five scenarios: product concentration SP and delayed PV.}
+\fig{1.0}{Q6c-five-scenarios-MV}{Five scenarios: manipulated inlet-flow commands.}
+\begin{table}[H]
+\centering
+\caption{CC performance for all five scenarios. All errors are PV minus SP in g/L.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Scenario & Final SP & Final PV & Min. error & Max. error \\
+\midrule
+Small SP & 12.6152 & 12.6144 & $-0.1052$ & 0.0034 \\
+Large SP & 13.5152 & 13.5048 & $-1.0462$ & 0.0104 \\
+Glucose & 12.5152 & 12.5098 & $-0.0091$ & 0.0672 \\
+Temperature & 12.5152 & 12.4934 & $-1.6963$ & 1.1692 \\
+Both & 12.5152 & 12.4898 & $-1.7251$ & 1.2378 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]
+\centering
+\caption{Residual oscillation and inlet-flow demand. Tail statistics use the final two 30-tu periods.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Scenario & Tail mean error & Tail peak-to-peak & $F_{\mathrm{in,min}}$ & $F_{\mathrm{in,max}}$ \\
+\midrule
+Small SP & $-0.0022$ & 0.0025 & 50.2885 & 51.0000 \\
+Large SP & $-0.0091$ & 0.0257 & 44.2630 & 51.0000 \\
+Glucose & 0.0010 & 0.0165 & 51.0000 & 51.5122 \\
+Temperature & 0.0639 & 0.3192 & 47.8766 & 57.1915 \\
+Both & 0.0657 & 0.3341 & 48.1453 & 57.6579 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{(i) Small SP change.} The product initially moves slightly away from the new target due to inverse response. The final tracking error is about $-0.00087$ g/L, and the inlet flow decreases modestly.
+
+\textbf{(ii) Large SP change.} The controller tracks the target to within approximately 0.0105 g/L by the end of the run, but the initial error reaches $-1.0462$ g/L and the inlet-flow demand falls to 44.26. The local fit becomes less representative at larger excursions. The final error is a finite-horizon residual, not proof of a nonzero steady-state offset.
+
+\textbf{(iii) Figure 3 glucose disturbance.} Without CC the mean signed deviation over the final two cycles is 0.07057 g/L. With CC it becomes 0.00104 g/L, a reduction of
+\begin{equation}
+100\left(1-\frac{0.00104}{0.07057}\right)=98.5\%.
+\end{equation}
+This concerns mean signed error; the periodic peak-to-peak oscillation remains approximately 0.01645 g/L.
+
+\textbf{(iv) Figure 2 inlet-temperature disturbance.} Ethanol excursions remain large even with temperature feedback. The product loop introduces inlet-flow changes which interact with the thermal and volume loops. The remaining oscillations illustrate poor rejection of this large disturbance.
+
+\textbf{(v) Simultaneous disturbances.} This is the most demanding test, with the largest negative error ($-1.7251$ g/L) and tail peak-to-peak oscillation (0.3341 g/L). Product feedback alone does not sufficiently protect against thermal interactions. A disturbance-based strategy is examined in Question 7.
+
+\clearpage
+\section{Feedforward Control (FFC)}
+\subsection{(a) Disturbance-model identification}
+\label{sec:ffid}
+With FC and TC active but product control disabled, step inlet glucose by 1 g/L and 25 g/L from the 60 g/L nominal value. The smaller step identifies local dynamics, while the larger step covers the 60--85 g/L Figure 3 disturbance range. Fit the actual concentration to an underdamped second-order model:
+\begin{equation}
+G_{d,0}(s)=\frac{K_d}{\tau_d^2s^2+2\zeta\tau_ds+1},\qquad
+G_{d,C}(s)=G_{d,0}(s)e^{-3s}.
+\end{equation}
+For each test, $K_d=\Delta C_P(\infty)/\Delta\Sin$, estimated at the end of the simulation, and $\tau_d,\zeta$ are obtained by constrained least squares. The fits are compared before the measurement delay is applied.
+
+\begin{table}[H]
+\centering
+\caption{Second-order glucose disturbance-model identification.}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Step (g/L) & $\Delta C_P$ (g/L) & $K_d$ & $\tau_d$ & $\zeta$ & RMSE (g/L) \\
+\midrule
+1 & 0.007710 & 0.007710 & 13.3339 & 0.48069 & 0.000153 \\
+25 & 0.110244 & 0.004410 & 11.7463 & 0.42259 & 0.004335 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\fig{0.95}{Q7a-disturbance-identification}{Local and full-range glucose step responses and second-order fits.}
+The larger-step gain is only about 57\% of the local gain, confirming that the plant gain varies with glucose concentration. The full-range model used for FFC is
+\begin{equation}
+\boxed{G_{d,C}(s)=\frac{0.004410e^{-3s}}{137.9751s^2+9.9278s+1}.}
+\label{eq:gdff}
+\end{equation}
+
+\subsection{(b) Stable feedforward design}
+Assume an ideal measurement of inlet glucose, with no additional transmitter lag or delay. In deviation variables,
+\begin{equation}
+\Delta C_{P,\mathrm{meas}}=G_{p,C}\Delta\Fin+G_{d,C}\Delta\Sin.
+\end{equation}
+If $\Delta\Fin=G_f\Delta\Sin$, ideal cancellation would require
+\begin{equation}
+G_f^{\mathrm{ideal}}=-\frac{G_{d,C}}{G_{p,C}}
+=-\frac{K_d(1+\tau_1s)(1+\tau_2s)}
+{K_{p,C}(1-\tau_zs)(\tau_d^2s^2+2\zeta\tau_ds+1)}.
+\label{eq:idealff}
+\end{equation}
+The common sensor delay cancels in this ratio. However, directly implementing Eq.~\eqref{eq:idealff} introduces a RHP pole at $s=1/\tau_z$. Therefore, exact cancellation through this inverse is unstable and cannot be used.
+
+A stable, strictly proper frequency-matched approximation is constructed:
+\begin{equation}
+G_f(s)=\frac{b_2s^2+b_1s+b_0}{(1+\tau_f s)^3},\qquad \tau_f>0.
+\label{eq:ffform}
+\end{equation}
+Match the ideal DC gain and complex frequency response at the fundamental disturbance frequency
+\begin{equation}
+b_0=G_f^{\mathrm{ideal}}(0)=-K_d/K_{p,C}=0.032153,
+\qquad \omega_0=2\pi/30=0.209440\ \mathrm{rad/tu}.
+\end{equation}
+Define $Z=G_f^{\mathrm{ideal}}(j\omega_0)(1+j\omega_0\tau_f)^3$. Equating real and imaginary parts of the numerator evaluated at $j\omega_0$ gives
+\begin{align}
+b_0-b_2\omega_0^2&=\operatorname{Re}(Z),\
+b_1\omega_0&=\operatorname{Im}(Z),\
+b_2&=\frac{b_0-\operatorname{Re}(Z)}{\omega_0^2},
+&b_1&=\frac{\operatorname{Im}(Z)}{\omega_0}.
+\end{align}
+This design matches the chosen two frequency conditions while all filter poles remain at $-1/\tau_f$. It does not cancel the plant zero or guarantee exact transient disturbance rejection.
+
+\begin{table}[H]
+\centering
+\caption{FFC tuning on the Figure 3 glucose profile. Peak errors in volume and temperature are based on actual states.}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Design & IAE & Tail peak-to-peak & Peak $|\Delta V|$ & Peak $|\Delta T|$ \\
+\midrule
+Static & 8.4688 & 0.07484 & 3.7555 & 1.3095 \\
+$\tau_f=3$ & \textbf{4.7303} & 0.02345 & 2.2492 & 0.6404 \\
+$\tau_f=5$ & 4.9765 & 0.02295 & 1.4867 & 0.4237 \\
+$\tau_f=10$ & 6.2318 & 0.02283 & 1.1100 & 0.2886 \\
+$\tau_f=15$ & 8.3143 & 0.02317 & 1.1802 & 0.2773 \\
+$\tau_f=20$ & 11.5284 & 0.02366 & 1.2152 & 0.2930 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\fig{0.90}{Q7b-feedforward-tuning}{Static and dynamic FFC tuning comparison for the glucose disturbance.}
+The candidate $\tau_f=3$ yields the lowest IAE for the glucose disturbance. The resulting stable approximation is
+\begin{equation}
+\boxed{G_{\mathrm{FFC}}(s)=
+\frac{0.804376s^2+0.054961s+0.032153}{27s^3+27s^2+9s+1}.}
+\label{eq:ff}
+\end{equation}
+All poles are at $-1/3$, and the numerator degree is below the denominator degree. Feedforward changes inlet flow from the nominal bias of 51 using the measured glucose deviation, not the product concentration error. The smaller volume and temperature excursions of $\tau_f=5$ or 10 would favor those alternatives if tighter safety constraints were established.
+
+\subsection{(c) Nonlinear performance and critical evaluation}
+The feedforward transfer function is converted to state space and discretized with a zero-order hold at 1 tu. Three separate configurations are compared: FC+TC only, FC+TC+CC, and FC+TC+FFC. CC and FFC are intentionally tested separately to isolate their effects. The two scenarios are the glucose profile and simultaneous glucose and warm-feed profiles.
+
+\fig{0.96}{Q7c-product-response}{Product SP and PV comparison under glucose-only and simultaneous disturbances.}
+\fig{0.96}{Q7c-inlet-flow}{Manipulated inlet-flow comparison for the three configurations.}
+\begin{table}[H]
+\centering
+\caption{Product-quality metrics. IAE is calculated from $t=20$ to 320 tu.}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Scenario & Configuration & IAE & Tail mean & Tail peak-to-peak \\
+\midrule
+Glucose & FC+TC & 20.3861 & 0.07057 & 0.01654 \\
+& +CC & 4.5019 & 0.00104 & 0.01645 \\
+& +FFC & 4.7303 & 0.01518 & 0.02345 \\
+\midrule
+Both & FC+TC & 119.8321 & 0.06377 & 0.02416 \\
+& +CC & 146.4495 & 0.06567 & 0.33406 \\
+& +FFC & 117.0175 & 0.00822 & 0.02720 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Interaction with the primary control objectives and inlet-flow range.}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Scenario & Controller & Peak $|\Delta V|$ (L) & Peak $|\Delta T|$ & $F_{\mathrm{in,min}}$ & $F_{\mathrm{in,max}}$ \\
+\midrule
+Glucose & None & 0.000 & 0.006 & 51.000 & 51.000 \\
+& CC & 0.585 & 0.099 & 51.000 & 51.512 \\
+& FFC & 2.249 & 0.640 & 51.000 & 51.581 \\
+\midrule
+Both & None & 0.000 & 2.901 & 51.000 & 51.000 \\
+& CC & 14.774 & 4.022 & 48.145 & 57.658 \\
+& FFC & 2.249 & 3.269 & 51.000 & 51.581 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Temperature errors are in degrees Celsius.
+
+For the glucose-only test, FFC reduces IAE relative to no product control by
+\begin{equation}
+100\left(1-\frac{4.73034}{20.38613}\right)=76.8\%.
+\end{equation}
+CC gives lower IAE, lower mean error, and smaller volume and temperature excursions in this test. However, FFC limits the maximum positive ethanol error to 0.04426 g/L compared with 0.06724 g/L for CC. Feedforward alone leaves a positive bias because the full nonlinear process does not equal its linear identified model.
+
+For the simultaneous disturbances, FFC reduces IAE compared with CC by
+\begin{equation}
+100\left(1-\frac{117.01752}{146.44949}\right)=20.1\%.
+\end{equation}
+It also reduces peak volume error from 14.77 to 2.25 L and peak temperature error from 4.02 to 3.27 degrees Celsius compared with CC. Its IAE improvement relative to FC+TC alone is only 2.35\%, and its temperature excursion exceeds that of FC+TC alone. This is consistent with the fact that the FFC measures glucose but not inlet temperature. The very large thermal disturbance still dominates product performance.
+
+The most appropriate conclusion is that the stable glucose FFC can attenuate a predictable measured glucose disturbance without inverting the nonminimum-phase plant, but it cannot replace FC or TC and does not eliminate thermal disturbances or model mismatch. For the glucose-only test, CC is preferable if overall IAE and smaller safety-loop excursions are prioritized. For simultaneous disturbances, FFC is less disruptive than the tested CC. A combined feedforward/slow-feedback trim, improved TC capacity and coordinated multivariable control are potential next designs; they are recommendations, not validated results in this report.
+
+\clearpage
+\section*{Overall Conclusions}
+\addcontentsline{toc}{section}{Overall Conclusions}
+The three selected PI controllers are summarized below. FC and TC address inventory and temperature respectively, while CC addresses ethanol concentration using inlet flow. The stable FFC is an alternative disturbance compensator for the measured glucose feed.
+
+\begin{table}[H]
+\centering
+\caption{Final selected regulatory control settings.}
+\begin{tabular}{@{}llllrr@{}}
+\toprule
+Loop & CV & MV & Method & $K_c$ & $\tau_I$ (tu) \\
+\midrule
+FC & $V$ & $\Fout$ & Pole placement & $-0.25$ & 16 \\
+TC & $T$ & $\Fj$ & Direct synthesis & $-11.8587$ & 28.66 \\
+CC & $C_P$ & $\Fin$ & IMC-based PI & $-1.62578$ & 12.72968 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Temperature is the dominant scaled steady-state disturbance for ethanol and biomass. The simulations demonstrate successful volume regulation and eventual temperature recovery, but product performance is sensitive to interactions among the three loops. This illustrates why controller selection must consider the hierarchy of plant objectives and not only product error. Quantitative operating constraints, actuator capacities, measurement noise, the physical time basis and the variable-volume balance corrections should be confirmed before applying these results to a real process.
+
+\clearpage
+\appendix
+\section{Simulation Scripts and Reproducibility}
+The full executable scripts used to generate the diagrams and tables are included in the project's \texttt{scripts/} directory. They are extracted from the supplied \texttt{sf\_bioc\_with\_guide} analysis, keeping the nonlinear model unchanged and removing exploratory duplicate cells and notebook-only display formatting. All five scripts run independently with the shared \texttt{model.py}.
+
+\begin{table}[H]
+\centering
+\caption{Script index and corresponding report content.}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Script & Purpose \\
+\midrule
+\texttt{model.py} & Supplied seven-state nonlinear ODE, nominal initial conditions, kinetic and physical constants. \\
+\texttt{Q3.py} & Nonlinear steady-state solutions and local sensitivity sweeps. \\
+\texttt{Q4.py} & Flow step test, PI tuning, setpoint tracking and uncontrolled states. \\
+\texttt{Q5.py} & Coolant and feed-temperature step fitting; TC tracking and disturbance rejection with FC. \\
+\texttt{Q6.py} & Product inverse-response fit, CC tuning and five nonlinear test cases. \\
+\texttt{Q7.py} & Substrate disturbance fits, frequency-matched stable feedforward design and performance comparison. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+The following concise algorithm describes the sampled feedback implementation:
+\begin{lstlisting}
+# For k = 0, 1, ..., N-1; DT = 1, delay = 3
+measured = states[:, max(k - 3, 0)]
+eV = V_sp[k] - measured[0]
+eT = T_sp[k] - measured[5]
+eC = Cp_sp[k] - measured[2]
+
+Fout = 51 + Kc_V*(eV + IV/Ti_V)
+Fj_req = 18 + Kc_T*(eT + IT/Ti_T)
+Fj = max(0, Fj_req)
+Fin_req = 51 + Kc_C*(eC + IC/Ti_C)
+Fin = max(0, Fin_req)
+
+# Integrate model with held flow commands over [k, k+1].
+# Then update integral states using the sampled errors.
+IV += eV*DT
+if Fj_req > 0 or Kc_T*eT > 0:
+    IT += eT*DT
+if Fin_req > 0 or Kc_C*eC > 0:
+    IC += eC*DT
+\end{lstlisting}
+This is a compact illustration of the executed PI algorithm; variable definitions and solver calls are in the full scripts. FFC runs use a discrete filter state instead of the CC integral action. Numeric run logs are provided with the project. The reproduced figures are included, so LaTeX compilation does not require running Python.
+
+\end{document}
