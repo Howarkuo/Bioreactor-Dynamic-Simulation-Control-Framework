@@ -323,3 +323,345 @@ dynamic_model(time, x0)
 
 * **Passing Controller Outputs:** Computed manipulated variables over `[i, i+1]` should be formatted as a 100-point array matching `t_eval = np.linspace(i, i+1, T_POINT)` and passed directly into `solve_step()`.
 * **Boundary Continuity:** Ensure that the initial value of a manipulated variable at step `[i+1, i+2]` ($t = i+1$) matches its final value from step `[i, i+1]` ($t = i+1$). Discontinuities across step boundaries can introduce steady-state offsets between the controlled variable and its setpoint.
+
+
+
+---
+
+## Implementation Notes for Controllers
+
+* **Passing Controller Outputs:** Computed manipulated variables over `[i, i+1]` should be formatted as a 100-point array matching `t_eval = np.linspace(i, i+1, T_POINT)` and passed directly into `solve_step()`.
+* **Boundary Continuity:** Ensure that the initial value of a manipulated variable at step `[i+1, i+2]` ($t = i+1$) matches its final value from step `[i, i+1]` ($t = i+1$). Discontinuities across step boundaries can introduce steady-state offsets between the controlled variable and its setpoint.
+
+---
+
+## Final Project Results (Q1–Q7)
+
+**CBE 162 — Fall 2026 | Final Project | Howard Kuo**
+
+The nonlinear seven-state reactor model was used to identify reduced-order input–output transfer functions, design regulatory and feedforward controllers, and evaluate tracking and disturbance rejection. The completed experiments use the supplied plant equations, a measurement delay of 3 model time units (tu), and a closed-loop controller update interval of 1 tu. The assignment disturbance profiles are interpreted using one model time unit per minute; this convention has not been physically validated. The starter-model documentation above uses hours, whereas the result plots and tuning parameters use model time units.
+
+- [Full LaTeX report](main.tex)
+- [Python simulation scripts](scripts/)
+- [Numerical simulation logs](results/)
+- [All graphs](figures/)
+
+### Q1. Control objectives and loop configuration
+
+The control strategy prioritizes liquid inventory and temperature, followed by ethanol concentration. Biomass, residual glucose, dissolved oxygen, and jacket temperature are monitored as secondary process variables.
+
+| Loop | Controlled variable (CV) | Manipulated variable (MV) | Nominal SP |
+| :--- | :--- | :--- | :--- |
+| FC — Flow/volume control | Reactor volume, $V$ | Outlet flow, $F_e$ | 1000 L |
+| TC — Temperature control | Reactor temperature, $T$ | Coolant flow, $F_{ag}$ | 29.5732 °C |
+| CC — Concentration feedback | Ethanol concentration, $c_P$ | Inlet flow, $F_i$ | 12.51524 g/L |
+| FFC — Feedforward control | Compensates ethanol disturbance | Inlet flow, $F_i$ | 12.51524 g/L |
+
+The main measured disturbances are feed glucose concentration $c_{S,in}$ and inlet temperature $T_{in}$. Inlet flow is also a disturbance to FC when changed independently. The concentration feedback and feedforward controllers are evaluated separately, with FC and TC remaining active.
+
+### Q2. Dynamic model and measurement delay
+
+The full governing ODEs are given above. A physical variable-volume material balance follows from the inventory equation
+
+$$
+\frac{d(Vc_i)}{dt}=F_i c_{i,in}-F_e c_i+Vr_i.
+$$
+
+Expanding the accumulation term gives
+
+$$
+\frac{dc_i}{dt}=r_i+\frac{F_i}{V}c_{i,in}-\frac{F_e}{V}c_i-\frac{c_i}{V}\frac{dV}{dt}.
+$$
+
+The supplied nonlinear model omits the final variable-volume correction in its component and reactor-energy balances. The original model was retained for the reported simulations. This approximation is exact for the omitted term when the liquid volume is constant; its effects during volume transients should be evaluated before physical implementation.
+
+The 3-tu measurement delay is represented by
+
+$$
+H(s)=e^{-3s}.
+$$
+
+The actual reactor state and delayed measured process variable (PV) are distinguished in the controller simulations. The completed scripts use the nominal initial state as the prehistory.
+
+### Q3. Steady-state disturbance sensitivity
+
+With inlet and outlet flows fixed at 51, nonlinear steady-state solutions were computed for independent changes in inlet glucose and temperature.
+
+| Output | Nominal | Glucose: 60 → 40 g/L | Temperature: 25 → 23 °C |
+| :--- | ---: | ---: | ---: |
+| Biomass (g/L) | 0.905 | 0.944 | 0.752 |
+| Ethanol (g/L) | 12.515 | 12.176 | 11.342 |
+| Residual glucose (g/L) | 29.739 | 10.455 | 32.687 |
+| Dissolved oxygen (mg/L) | 3.107 | 3.037 | 3.439 |
+| Reactor temperature (°C) | 29.573 | 29.749 | 27.293 |
+| Jacket temperature (°C) | 27.054 | 27.199 | 25.168 |
+
+Centered differences near the nominal operating point were used to compare scaled steady-state sensitivities. A percentage point (pp) represents 0.60 g/L of inlet glucose or a 0.25 °C inlet-temperature interval.
+
+| Output | Glucose gain | Temperature gain | Dominant disturbance |
+| :--- | ---: | ---: | :--- |
+| Ethanol (%/pp) | +0.0297 | +1.1593 | Temperature |
+| Reactor temperature (°C/pp) | −0.0021 | +0.2848 | Temperature |
+| Biomass (%/pp) | −0.0509 | +2.2421 | Temperature |
+| Residual glucose (%/pp) | +1.9914 | −1.2340 | Glucose |
+
+**Finding:** Inlet temperature has approximately 39 times the local scaled effect of glucose on ethanol concentration. Inlet glucose primarily affects residual substrate. The comparison depends on the chosen input scaling.
+
+![Q3 — Steady-state disturbance sensitivity](Q3-sensitivity.png)
+
+[Simulation code](scripts/Q3.py) · [Numerical results](Q3.log)
+
+### Q4. Flow control (FC)
+
+#### Open-loop identification and PI design
+
+An outlet-flow step of 51 → 52, with inlet flow fixed at 51, produces a volume ramp with slope −1 L/tu. The measured plant is an integrating process:
+
+$$
+G_{p,V}(s)=\frac{\Delta V_{\mathrm{meas}}(s)}{\Delta F_e(s)}
+=-\frac{e^{-3s}}{s}.
+$$
+
+Using pole placement on the delay-free model, with integrating gain $K_{I,V}=-1$ and repeated poles at $-1/\lambda$:
+
+$$
+K_c=\frac{2}{K_{I,V}\lambda},\qquad \tau_I=2\lambda.
+$$
+
+The four settings were then compared on the nonlinear plant including the measurement delay.
+
+| Tuning time (tu) | Controller gain | Integral time (tu) | Peak volume (L) | Settling within ±1 L (tu) | Peak outlet flow |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 7 | −0.2857 | 14 | 1052.04 | 57 | 70.22 |
+| **8** | **−0.2500** | **16** | **1054.38** | **52** | **68.33** |
+| 10 | −0.2000 | 20 | 1059.00 | 62 | 66.00 |
+| 12 | −0.1667 | 24 | 1063.89 | 77 | 64.59 |
+
+The selected controller is
+
+$$
+G_{\mathrm{FC}}(s)=-0.25\left(1+\frac{1}{16s}\right).
+$$
+
+#### Closed-loop results
+
+For the inlet-flow disturbance 51 → 61, FC restores volume to 1000 L within 52 tu of the disturbance. A separate +10 L volume setpoint step results in a peak volume of 1017.33 L (7.33 L overshoot) and settling within ±0.2 L in 41 tu.
+
+![Q4 — Volume SP and PV](Q4-disturbance-SP-PV.png)
+
+![Q4 — Outlet-flow manipulated variable](Q4-disturbance-MV.png)
+
+**Finding:** Successful volume regulation alone does not guarantee product quality. The sustained inlet-flow increase reduces steady-state ethanol by 1.759 g/L, raises residual glucose by 4.189 g/L, and lowers temperature by 0.960 °C.
+
+Additional figures: [open-loop step test](Q4-identification.png) · [setpoint tracking SP/PV](Q4-setpoint-SP-PV.png) · [setpoint tracking MV](Q4-setpoint-MV.png) · [uncontrolled states](Q4-uncontrolled.png).
+
+[Simulation code](scripts/Q4.py) · [Numerical results](Q4.log)
+
+### Q5. Temperature control (TC)
+
+With FC active, a coolant-flow step from 18 to 19 and a separate inlet-temperature step from 25 to 26 °C establish the following first-order plus dead-time models:
+
+$$
+G_{p,T}(s)=\frac{-0.2014e^{-3s}}{28.66s+1},
+\qquad
+G_{d,T}(s)=\frac{1.1386e^{-3s}}{28.38s+1}.
+$$
+
+Direct synthesis uses the desired closed-loop response
+
+$$
+G_{cl}^{\mathrm{des}}(s)=\frac{e^{-3s}}{\lambda_Ts+1}.
+$$
+
+With $\lambda_T=9$ tu, the resulting PI settings are
+
+$$
+K_c=\frac{28.66}{-0.2014(9+3)}=-11.8587,
+\qquad \tau_I=28.66.
+$$
+
+$$
+G_{\mathrm{TC}}(s)=-11.8587\left(1+\frac{1}{28.66s}\right).
+$$
+
+The disturbance profile ramps the inlet temperature from 25 to 35 °C, holds at 35 °C, and returns to 25 °C. FC remains active throughout.
+
+| Metric | +1 °C SP change | Warm-feed disturbance |
+| :--- | ---: | ---: |
+| Final SP (°C) | 30.5732 | 29.5732 |
+| Minimum PV (°C) | 29.5732 | 27.4931 |
+| Maximum PV (°C) | 30.5820 | 32.4742 |
+| Final PV (°C) | 30.5732 | 29.5731 |
+| Settling within ±0.02 °C (tu) | 38 | 237 |
+| Peak coolant flow | 18.00 | 88.74 |
+| Maximum volume error (L) | 0 | 0 |
+
+![Q5 — Temperature SP and PV during inlet-temperature disturbance](Q5-disturbance-SP-PV.png)
+
+![Q5 — Jacket coolant flow](Q5-disturbance-MV.png)
+
+**Finding:** TC tracks the setpoint with minimal overshoot. The large temperature disturbance produces substantial thermal excursions and requires a peak coolant flow nearly five times nominal. Ethanol ranges from 11.613 to 13.827 g/L during this disturbance, demonstrating the need for independent product control.
+
+Additional figures: [coolant-flow identification](Q5-coolant-fit.png) · [inlet-temperature identification](Q5-feed-fit.png) · [temperature SP tracking](Q5-setpoint-SP-PV.png) · [coolant MV for SP tracking](figures/Q5-setpoint-MV.png).
+
+[Simulation code](scripts/Q5.py) · [Numerical results](Q5.log)
+
+### Q6. Product concentration feedback control (CC)
+
+#### Inverse-response system identification
+
+With FC and TC active, a small inlet-flow step from 51 to 52 produces an initial positive ethanol deviation of 0.02613 g/L followed by a steady-state decrease of 0.13715 g/L. It is characterized by a second-order model containing a right-half-plane zero:
+
+$$
+G_{p,C}(s)\approx
+\frac{-0.13715(1-9.0896s)e^{-3s}}{(1+6.126s)^2}.
+$$
+
+A small inlet-glucose step from 60 to 61 g/L gives the local disturbance model
+
+$$
+G_{d,C}(s)\approx\frac{0.007710e^{-3s}}{177.79s^2+12.82s+1}.
+$$
+
+![Q6 — Product concentration inverse-response fitting](Q6-fit.png)
+
+#### IMC-based PI tuning
+
+For the nonminimum-phase model, the right-half-plane zero and time delay cannot be canceled safely. Case K IMC-based tuning is used with a PI approximation. Define
+
+$$
+L=\lambda_C+\tau_z+\theta.
+$$
+
+The PI tuning parameters are
+
+$$
+\tau_{I,C}=\tau_1+\tau_2+\frac{\tau_z\theta}{L},
+\qquad
+K_{c,C}=\frac{\tau_{I,C}}{K_{p,C}L}.
+$$
+
+| IMC filter time (tu) | Controller gain | Integral time (tu) | Setpoint IAE | Tail mean disturbance error (g/L) |
+| ---: | ---: | ---: | ---: | ---: |
+| 30 | −2.23467 | 12.89991 | 7.56010 | 0.00289 |
+| **45** | **−1.62578** | **12.72968** | **5.56739** | **0.00104** |
+| 60 | −1.27745 | 12.63029 | 6.85259 | 0.00266 |
+
+The selected concentration controller is
+
+$$
+G_{\mathrm{CC}}(s)=-1.62578\left(1+\frac{1}{12.72968s}\right).
+$$
+
+The negative gain reflects the decrease in steady-state ethanol concentration when inlet flow increases.
+
+#### Five closed-loop scenarios
+
+The periodic glucose profile oscillates between 60 and 85 g/L with period 30 tu. Five separate experiments were performed.
+
+| Scenario | Final SP (g/L) | Final PV (g/L) | Minimum error (g/L) | Maximum error (g/L) | Tail peak-to-peak (g/L) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Small SP: +0.10 g/L | 12.6152 | 12.6144 | −0.1052 | 0.0034 | 0.0025 |
+| Large SP: +1.00 g/L | 13.5152 | 13.5048 | −1.0462 | 0.0104 | 0.0257 |
+| Glucose disturbance | 12.5152 | 12.5098 | −0.0091 | 0.0672 | 0.0165 |
+| Temperature disturbance | 12.5152 | 12.4934 | −1.6963 | 1.1692 | 0.3192 |
+| Both disturbances | 12.5152 | 12.4898 | −1.7251 | 1.2378 | 0.3341 |
+
+![Q6 — Product concentration SP and PV for all five cases](Q6c-five-scenarios-SP-PV.png)
+
+![Q6 — Inlet-flow MV for all five cases](Q6c-five-scenarios-MV.png)
+
+**Finding:** CC reduces the mean signed ethanol error caused by the periodic glucose disturbance from 0.07057 to 0.00104 g/L (98.5% reduction). The simultaneous disturbances are the most demanding, since inlet-flow manipulation also affects inventory and heat input.
+
+Additional figures: [identification step tests](figures/Q6-steps.png) · [IMC tuning comparison](Q6b-CC-lambda-sweep.png).
+
+[Simulation code](Q6.py) · [Numerical results](Q6.log)
+
+### Q7. Feedforward control (FFC)
+
+#### Disturbance model
+
+The larger glucose step (60 → 85 g/L) is used to characterize the full disturbance range. The resulting disturbance model is
+
+$$
+G_{d,C}(s)\approx\frac{0.004410e^{-3s}}{137.9751s^2+9.9278s+1}.
+$$
+
+The ideal feedforward controller would be
+
+$$
+G_{\mathrm{FFC,ideal}}(s)=-\frac{G_{d,C}(s)}{G_{p,C}(s)}.
+$$
+
+Direct inversion of the right-half-plane zero would introduce an unstable pole. Instead, a stable, strictly proper approximation is designed to match the ideal DC gain and complex response at the principal glucose-disturbance frequency
+
+$$
+\omega_0=\frac{2\pi}{30}\;\mathrm{rad/tu}.
+$$
+
+$$
+G_{\mathrm{FFC}}(s)=
+\frac{b_2s^2+b_1s+b_0}{(1+\tau_fs)^3}.
+$$
+
+The filter-time sweep identified $\tau_f=3$ tu as the lowest-IAE dynamic design for the specified glucose disturbance. The selected controller is
+
+$$
+G_{\mathrm{FFC}}(s)=
+\frac{0.804376s^2+0.054961s+0.032153}
+{27s^3+27s^2+9s+1}.
+$$
+
+All poles lie at $-1/3$, giving a stable and strictly proper filter.
+
+![Q7 — Dynamic feedforward tuning comparison](Q7b-feedforward-tuning.png)
+
+#### Nonlinear control performance
+
+The integral absolute error (IAE) is evaluated over the disturbance test interval:
+
+$$
+\mathrm{IAE}=\int_{20}^{320}|c_{P,\mathrm{meas}}(t)-c_{P,sp}(t)|\,dt.
+$$
+
+FC and TC are active for every configuration in the following comparison.
+
+| Disturbance | Product controller | IAE (g/L·tu) | Tail mean error (g/L) | Peak absolute volume error (L) | Peak absolute temperature error (°C) |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| Glucose | None | 20.3861 | 0.07057 | 0.000 | 0.0056 |
+| Glucose | Feedback CC | **4.5019** | **0.00104** | 0.5847 | 0.0994 |
+| Glucose | Feedforward FFC | 4.7303 | 0.01518 | 2.2492 | 0.6404 |
+| Both | None | 119.8321 | 0.06377 | 0.000 | 2.9010 |
+| Both | Feedback CC | 146.4495 | 0.06567 | 14.7740 | 4.0222 |
+| Both | Feedforward FFC | **117.0175** | **0.00822** | 2.2492 | 3.2694 |
+
+![Q7 — Ethanol disturbance rejection, feedback versus feedforward](Q7c-product-response.png)
+
+![Q7 — Inlet-flow comparison](Q7c-inlet-flow.png)
+
+**Critical findings:**
+
+- For glucose alone, FFC reduces IAE by **76.8%** versus no product controller. CC nevertheless gives smaller mean error and smaller volume and temperature excursions than FFC.
+- For simultaneous glucose and temperature disturbances, FFC reduces IAE by **20.1%** relative to CC and reduces peak volume error from 14.77 to 2.25 L.
+- Relative to FC+TC without a product controller, FFC improves simultaneous-disturbance IAE by only 2.35%. Its peak temperature deviation is larger than that of FC+TC alone.
+- The feedforward design compensates the measured substrate disturbance, not the inlet-temperature disturbance. Model mismatch and the large thermal disturbance limit achievable cancellation.
+
+Additional figure: [small- and large-step disturbance identification](figures/Q7a-disturbance-identification.png).
+
+[Simulation code](Q7.py) · [Numerical results](Q7.log)
+
+---
+
+## Final controller parameters and conclusions
+
+| Controller | Method | MV | $K_c$ | $\tau_I$ (tu) |
+| :--- | :--- | :--- | ---: | ---: |
+| FC | Pole placement | Outlet flow | −0.25000 | 16.00 |
+| TC | Direct synthesis | Coolant flow | −11.85870 | 28.66 |
+| CC | IMC-based PI | Inlet flow | −1.62578 | 12.72968 |
+| FFC | Stable frequency-matched approximation | Inlet flow | — | — |
+
+The reactor model highlights the importance of hierarchical control, nonminimum-phase dynamics, disturbance measurement, and multivariable interactions. FC and TC should remain the primary regulatory loops. CC performs well for modest product disturbances, while glucose feedforward compensation is less disruptive than the tested CC during simultaneous disturbances. The results are simulation findings, not verified physical safety limits. Coolant capacity, actuator limits, physical time units, variable-volume balance corrections, and a coordinated feedback/feedforward design require further validation.
+
+
+
