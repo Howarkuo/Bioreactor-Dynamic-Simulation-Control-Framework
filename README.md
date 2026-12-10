@@ -1,6 +1,6 @@
 # Bioreactor Dynamic Simulation & Physical Equations
 
-[CHMENG162_Bioreactor_Control_Overleaf.pdf](CHMENG162_Bioreactor_Control_Overleaf.pdf)
+[[View Full Document (PDF)](CHMENG162_Bioreactor_Control_Overleaf.pdf)
 
 
 This document summarizes the mathematical model, operating inputs, state variables, and software architecture used in `sf_bioc_with_guide.ipynb` to simulate a 7-state continuous/fed-batch bioreactor over 1,000 hours with a 3-hour measurement time delay (`T_DELAY = 3` hours) and a 1-hour control interval (`T_POINT = 100` samples/hour).
