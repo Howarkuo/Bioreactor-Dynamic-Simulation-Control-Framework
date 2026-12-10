@@ -342,9 +342,7 @@ dynamic_model(time, x0)
 The nonlinear seven-state reactor model was used to identify reduced-order input–output transfer functions, design regulatory and feedforward controllers, and evaluate tracking and disturbance rejection. The completed experiments use the supplied plant equations, a measurement delay of 3 model time units (tu), and a closed-loop controller update interval of 1 tu. The assignment disturbance profiles are interpreted using one model time unit per minute; this convention has not been physically validated. The starter-model documentation above uses hours, whereas the result plots and tuning parameters use model time units.
 
 - [Full LaTeX report](main.tex)
-- [Python simulation scripts](scripts/)
-- [Numerical simulation logs](results/)
-- [All graphs](figures/)
+
 
 ### Q1. Control objectives and loop configuration
 
@@ -409,7 +407,7 @@ Centered differences near the nominal operating point were used to compare scale
 
 ![Q3 — Steady-state disturbance sensitivity](Q3-sensitivity.png)
 
-[Simulation code](scripts/Q3.py) · [Numerical results](Q3.log)
+[Simulation code](Q3.py) · [Numerical results](Q3.log)
 
 ### Q4. Flow control (FC)
 
@@ -455,7 +453,7 @@ For the inlet-flow disturbance 51 → 61, FC restores volume to 1000 L within 52
 
 Additional figures: [open-loop step test](Q4-identification.png) · [setpoint tracking SP/PV](Q4-setpoint-SP-PV.png) · [setpoint tracking MV](Q4-setpoint-MV.png) · [uncontrolled states](Q4-uncontrolled.png).
 
-[Simulation code](scripts/Q4.py) · [Numerical results](Q4.log)
+[Simulation code](Q4.py) · [Numerical results](Q4.log)
 
 ### Q5. Temperature control (TC)
 
@@ -502,9 +500,9 @@ The disturbance profile ramps the inlet temperature from 25 to 35 °C, holds at 
 
 **Finding:** TC tracks the setpoint with minimal overshoot. The large temperature disturbance produces substantial thermal excursions and requires a peak coolant flow nearly five times nominal. Ethanol ranges from 11.613 to 13.827 g/L during this disturbance, demonstrating the need for independent product control.
 
-Additional figures: [coolant-flow identification](Q5-coolant-fit.png) · [inlet-temperature identification](Q5-feed-fit.png) · [temperature SP tracking](Q5-setpoint-SP-PV.png) · [coolant MV for SP tracking](figures/Q5-setpoint-MV.png).
+Additional figures: [coolant-flow identification](Q5-coolant-fit.png) · [inlet-temperature identification](Q5-feed-fit.png) · [temperature SP tracking](Q5-setpoint-SP-PV.png) · [coolant MV for SP tracking](Q5-setpoint-MV.png).
 
-[Simulation code](scripts/Q5.py) · [Numerical results](Q5.log)
+[Simulation code](Q5.py) · [Numerical results](Q5.log)
 
 ### Q6. Product concentration feedback control (CC)
 
@@ -573,7 +571,7 @@ The periodic glucose profile oscillates between 60 and 85 g/L with period 30 tu.
 
 **Finding:** CC reduces the mean signed ethanol error caused by the periodic glucose disturbance from 0.07057 to 0.00104 g/L (98.5% reduction). The simultaneous disturbances are the most demanding, since inlet-flow manipulation also affects inventory and heat input.
 
-Additional figures: [identification step tests](figures/Q6-steps.png) · [IMC tuning comparison](Q6b-CC-lambda-sweep.png).
+Additional figures: [identification step tests](Q6-steps.png) · [IMC tuning comparison](Q6b-CC-lambda-sweep.png).
 
 [Simulation code](Q6.py) · [Numerical results](Q6.log)
 
@@ -646,7 +644,7 @@ FC and TC are active for every configuration in the following comparison.
 - Relative to FC+TC without a product controller, FFC improves simultaneous-disturbance IAE by only 2.35%. Its peak temperature deviation is larger than that of FC+TC alone.
 - The feedforward design compensates the measured substrate disturbance, not the inlet-temperature disturbance. Model mismatch and the large thermal disturbance limit achievable cancellation.
 
-Additional figure: [small- and large-step disturbance identification](figures/Q7a-disturbance-identification.png).
+Additional figure: [small- and large-step disturbance identification](Q7a-disturbance-identification.png).
 
 [Simulation code](Q7.py) · [Numerical results](Q7.log)
 
